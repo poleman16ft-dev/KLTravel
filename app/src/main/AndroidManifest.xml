@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+    <!-- 5.1.1: no background location. Google Play blocked 5.1.0 for it; this also strips it if any library merges it in. -->
+    <uses-permission android:name="android.permission.ACCESS_BACKGROUND_LOCATION" tools:node="remove" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.VIBRATE" />
 
     <queries>
         <package android:name="com.grabtaxi.passenger" />
@@ -26,15 +30,47 @@
         <meta-data
             android:name="com.google.android.geo.API_KEY"
             android:value="${MAPS_API_KEY}" />
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${ADMOB_APP_ID}" />
 
         <activity
             android:name=".MainActivity"
             android:exported="true"
-            android:launchMode="singleTop"
+            android:launchMode="singleTask"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- Catches the "Connect Outlook" redirect back from the system browser after Microsoft sign-in
+                 (the Planner half's net/MicrosoftAuth.REDIRECT_URI). singleTask, not singleTop, so the
+                 redirect always lands on the already-open MainActivity through onNewIntent() instead of
+                 starting a second copy of the app. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="com.kl.travel" android:host="oauth" />
+            </intent-filter>
+            <!-- 3.9.0: open a shared trip (.kltrip) from a message, email, Files or Downloads, or share one to the
+                 app. Messaging apps label these files differently, so the usual types are all accepted; anything
+                 that isn't a shared trip gets "That isn't a shared KL Travel trip." -->
+            <!-- 5.3.0: "kltravel://setup?..." from Set up with Claude fills in the app's keys, currency, lounges and trip. -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kltravel" android:host="setup" />
+            </intent-filter>
+            <intent-filter android:label="Add to KL Travel">
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:mimeType="application/json" />
+                <data android:mimeType="application/octet-stream" />
+                <data android:mimeType="application/vnd.kltravel.trip" />
             </intent-filter>
         </activity>
 

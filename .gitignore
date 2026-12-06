@@ -6,3 +6,8 @@ local.properties
 app/build
 .kotlin
 *.apk
+*.jks
+*.keystore
+keystore/
+signing/
+keystore.properties

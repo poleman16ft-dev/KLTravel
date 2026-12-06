@@ -1,0 +1,4 @@
+<resources>
+    <!-- 5.3.1: dark window background behind the transparent system bars (matches the dark theme). -->
+    <color name="kl_bg">#FF10141B</color>
+</resources>

@@ -35,8 +35,9 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
     var error by remember { mutableStateOf<String?>(null) }
     var data by remember(code) { mutableStateOf<AirportLounges?>(LoungeClient.cached(prefs, code)) }
     var showAll by remember { mutableStateOf(false) }   // default: only lounges your memberships match
-    val mine = prefs.loungePrograms
+    val mine = LoungeProgram.effective(prefs.loungePrograms, item.cabin)
     val ownWords = com.kl.travel.net.Airlines.ownLoungeWords(item.flight)
+    val flightAlliance = com.kl.travel.net.Airlines.allianceOf(item.flight)
     val key = MapsKey.effective(ctx)
 
     LaunchedEffect(shown, code) {
@@ -54,7 +55,7 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
                 codes.forEach { c -> FilterChip(selected = code == c, onClick = { code = c }, label = { Text(c) }) }
             }
             if (key == null) {
-                Text("Add your Google Maps key in Settings to find lounges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+                Text("Add your Google Maps key in Travel settings to find lounges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 return@Column
             }
             if (!shown) {
@@ -66,7 +67,7 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
 
             val d = data
             if (d != null) {
-                val rows = d.lounges.map { it to LoungeProgram.matches(it.name, mine) }
+                val rows = d.lounges.map { it to LoungeProgram.matches(it.name, mine, flightAlliance, prefs.statusAlliance) }
                     .let { r -> if (ownWords.isNotEmpty()) r.sortedByDescending { (l, _) -> ownWords.any { w -> l.name.contains(w, ignoreCase = true) } } else r }
                 val filtering = mine.isNotEmpty() && !showAll
                 val list = if (filtering) rows.filter { it.second.isNotEmpty() } else rows
@@ -75,7 +76,7 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
                     Text(if (showAll) "Showing all ${rows.size} lounges." else "Showing ${list.size} of ${rows.size}: only the lounges your memberships should get you into.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 } else {
-                    Text("Showing every lounge. Tick your memberships in Settings > Lounge access to see only the ones you can get into.",
+                    Text("Showing every lounge. Tick your memberships in Travel settings > Lounge access to see only the ones you can get into.",
                         style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (showAll || mine.isEmpty()) Text(
@@ -90,7 +91,7 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
                     if (list.isEmpty()) Text("None of these match the memberships you set. Tap All lounges to see every lounge (access may not be given).", style = MaterialTheme.typography.bodySmall)
                 }
                 if (prefs.loungeNotes.isNotBlank()) Text("Your notes: ${prefs.loungeNotes}", style = MaterialTheme.typography.bodySmall)
-                Text("Positions come from Google Maps and may be approximate inside the terminal. Access rules, guest limits and hours change, so confirm before you go. Set your memberships in Settings > Lounge access.",
+                Text("Positions come from Google Maps and may be approximate inside the terminal. Access rules, guest limits and hours change, so confirm before you go. Set your memberships in Travel settings > Lounge access.",
                     style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }

@@ -100,6 +100,20 @@ class SheetParserTest {
         assertTrue(items.any { it.kind == ItemKind.HOTEL_IN && it.location.startsWith("The Strings") })   // Tokyo check-in appears
     }
 
+    @Test fun badDateWarningIsLabeledApproximateOnlyWhenFromTheGvizFallback() {
+        val rows = listOf(listOf("Date", "Title"), listOf("", "Tokyo sky tree"))
+        val exact = mutableListOf<String>()
+        SheetParser.parseEvents(rows, exact)
+        assertEquals(listOf("Events row 2 skipped: bad date \"\""), exact)
+
+        val approx = mutableListOf<String>()
+        SheetParser.parseEvents(rows, approx, approxRows = true)
+        assertEquals(
+            listOf("Events row 2 (row number approximate -- synced via the fallback export, which renumbers rows) skipped: bad date \"\""),
+            approx,
+        )
+    }
+
     @Test fun parsesTabGidsFromEditPage() {
         val html = """x,[21350203,"[1,0,\"759455535\",[{\"1\":[[0,0,\"Hotels\"],[{}]]}]]"],[21350203,"[1,0,\"0\",[{\"1\":[[0,0,\"Events\"],[{}]]}]]"]"""
         assertEquals(mapOf("Hotels" to "759455535", "Events" to "0"), com.kl.travel.data.SheetRepository.parseGids(html))

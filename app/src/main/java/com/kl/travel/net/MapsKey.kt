@@ -1,6 +1,9 @@
 package com.kl.travel.net
 
 import android.content.Context
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import com.kl.travel.BuildConfig
 import com.kl.travel.data.Prefs
 
@@ -20,4 +23,14 @@ object MapsKey {
 
     /** The key to use for web requests (Routes API, JS map), or null if none is set. */
     fun effective(ctx: Context): String? = userKey(ctx) ?: buildKey()
+
+    /**
+     * Bumped whenever this app's own Maps key is saved or cleared. A Compose read of [version] (e.g. in
+     * PlacePhoto) subscribes that composable to key changes, so pasting a key retries anything that was
+     * waiting on one right where it's shown, instead of requiring a trip away from the screen and back.
+     */
+    var version by mutableIntStateOf(0)
+        private set
+
+    fun keyChanged() { version++ }
 }

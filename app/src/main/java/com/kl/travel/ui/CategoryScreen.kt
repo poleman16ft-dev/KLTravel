@@ -72,7 +72,7 @@ fun CategoryScreen(
                             Modifier
                                 .fillMaxWidth()
                                 .padding(top = if (idx == 0) 8.dp else 16.dp, bottom = 4.dp)
-                                .let { if (isPast) it.clickable {
+                                .let { if (isPast) it.clickable(onClickLabel = if (expanded) "Hide this day" else "Show this day") {
                                     expandedPast = if (expanded) expandedPast - dateKey else expandedPast + dateKey
                                 } else it },
                             verticalAlignment = Alignment.CenterVertically,
@@ -97,7 +97,7 @@ fun CategoryScreen(
                         }
                     }
                     is Row.Connection -> LayoverRow(row.layover) { vm.open(row.layover.to.id) }
-                    is Row.Entry -> EntryRow(vm, row.item, past = row.item.sortKey < now, extra = extra(row.item)) { vm.open(row.item.id) }
+                    is Row.Entry -> EntryRow(vm, row.item, past = row.item.endKey < now, extra = extra(row.item)) { vm.open(row.item.id) }
                 }
             }
             item { Spacer(Modifier.height(24.dp)) }

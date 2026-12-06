@@ -32,6 +32,10 @@ object OriginResolver {
     /** Previous stop (skipping flights, whose address is the departure airport), else the hotel you are checked into. */
     fun previousStop(target: TripItem, all: List<TripItem>): Origin? {
         val before = all.filter { it.id != target.id && it.sortKey < target.sortKey && it.address.isNotBlank() }
+        // 3.9.1: a check-out moved ahead of this flight (see TripBuilder.checkOutBeforeFlights) means you leave from that hotel.
+        if (target.isFlight) before.lastOrNull { it.date == target.date && it.kind == ItemKind.HOTEL_OUT }?.let { out ->
+            if (before.lastOrNull { it.date == target.date && !it.isFlight } === out) return Origin(Place.Address(out.address), out.location)
+        }
         val prevDay = before.lastOrNull { it.date == target.date && !it.isFlight && it.kind != ItemKind.HOTEL_OUT }
         if (prevDay != null) return Origin(Place.Address(prevDay.address), prevDay.location.ifBlank { prevDay.title })
         val hotel = before.lastOrNull { it.kind == ItemKind.HOTEL_IN }

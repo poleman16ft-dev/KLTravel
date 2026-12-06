@@ -1,5 +1,7 @@
 package com.kl.travel.ui
 
+import androidx.compose.ui.platform.testTag
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
@@ -48,6 +50,9 @@ fun VaultScreen(vm: TravelViewModel, pad: PaddingValues, onClose: () -> Unit) {
     var viewing by remember { mutableStateOf<VaultDoc?>(null) }
     var label by remember { mutableStateOf(DocStore.LABELS.first()) }
     var confirmDelete by remember { mutableStateOf<VaultDoc?>(null) }
+    var editingExpiry by remember { mutableStateOf<VaultDoc?>(null) }
+    val allItems by vm.items.collectAsState()
+    val warnings = remember(vm.vaultDocs, allItems) { vm.expiryWarnings(allItems) }
     val secure = remember { ctx.keyguard().isDeviceSecure }
 
     // Block screenshots and the recent-apps thumbnail while documents are on screen.
@@ -71,16 +76,18 @@ fun VaultScreen(vm: TravelViewModel, pad: PaddingValues, onClose: () -> Unit) {
         if (uri != null) vm.importDoc(uri, label)
     }
 
-    BackHandler { if (viewing != null) viewing = null else onClose() }
+    // Swiping should always agree with the back button/gesture: close the open document first, then the vault.
+    val back = { if (viewing != null) viewing = null else onClose() }
+    BackHandler(onBack = back)
 
-    Column(Modifier.padding(pad)) {
+    Column(Modifier.padding(pad).swipeBack(onBack = back)) {
         TopAppBar(
             title = { Text(viewing?.let { "${it.label}: ${it.name}" } ?: "Documents") },
-            navigationIcon = { IconButton(onClick = { if (viewing != null) viewing = null else onClose() }) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+            navigationIcon = { IconButton(onClick = back) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
         )
         when {
             !secure -> Message("Set a screen lock first",
-                "Documents are only shown after you confirm your phone's PIN, pattern, password or fingerprint. Set one in Android Settings > Security, then come back.")
+                "Documents are only shown after you confirm your phone's PIN, pattern, password or fingerprint. Set one in Android Travel settings > Security, then come back.")
             !vm.vaultUnlocked -> Column(Modifier.fillMaxSize().padding(32.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(Icons.Filled.Lock, null, Modifier.size(48.dp), tint = MaterialTheme.colorScheme.primary)
                 Spacer(Modifier.height(12.dp))
@@ -105,6 +112,15 @@ fun VaultScreen(vm: TravelViewModel, pad: PaddingValues, onClose: () -> Unit) {
                             Column(Modifier.weight(1f)) {
                                 Text(d.label, style = MaterialTheme.typography.titleSmall)
                                 Text("${d.name} · added $added", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                val warn = warnings.firstOrNull { it.doc.id == d.id }
+                                Text(
+                                    warn?.message ?: if (d.expires.isBlank()) "No expiry date set" else "Expires ${d.expires}",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = if (warn != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            TextButton(onClick = { editingExpiry = d }, modifier = Modifier.testTag("expiry_${d.id}")) {
+                                Text(if (d.expires.isBlank()) "Set expiry" else "Expiry")
                             }
                             IconButton(onClick = { confirmDelete = d }) { Icon(Icons.Filled.Delete, "Delete") }
                         }
@@ -112,6 +128,26 @@ fun VaultScreen(vm: TravelViewModel, pad: PaddingValues, onClose: () -> Unit) {
                 }
             }
         }
+    }
+
+    editingExpiry?.let { d ->
+        val initial = com.kl.travel.data.Expiry.parse(d.expires)?.atStartOfDay(java.time.ZoneOffset.UTC)?.toInstant()?.toEpochMilli()
+        val state = rememberDatePickerState(initialSelectedDateMillis = initial)
+        DatePickerDialog(
+            onDismissRequest = { editingExpiry = null },
+            confirmButton = { TextButton(onClick = {
+                state.selectedDateMillis?.let { ms ->
+                    vm.setDocExpiry(d.id, java.time.Instant.ofEpochMilli(ms).atZone(java.time.ZoneOffset.UTC).toLocalDate().toString())
+                }
+                editingExpiry = null
+            }) { Text("Save") } },
+            dismissButton = {
+                Row {
+                    if (d.expires.isNotBlank()) TextButton(onClick = { vm.setDocExpiry(d.id, ""); editingExpiry = null }) { Text("Clear") }
+                    TextButton(onClick = { editingExpiry = null }) { Text("Cancel") }
+                }
+            },
+        ) { DatePicker(state, title = { Text("${d.label} expiry date", Modifier.padding(start = 24.dp, top = 16.dp)) }) }
     }
 
     confirmDelete?.let { d ->

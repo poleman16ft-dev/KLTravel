@@ -22,7 +22,12 @@ object SheetParser {
         }
     }
 
-    fun parseEvents(rows: List<List<String>>, warnings: MutableList<String>): List<EventEntity> {
+    /**
+     * [approxRows] marks rows fetched via the gviz fallback: gviz drops blank spacer rows and
+     * re-numbers what's left, so a "row N" in a warning raised from that data is only an
+     * approximation of the sheet's real row -- it's labeled as such rather than stated as fact.
+     */
+    fun parseEvents(rows: List<List<String>>, warnings: MutableList<String>, approxRows: Boolean = false): List<EventEntity> {
         val t = Table(rows)
         if (!t.has("date") || !t.has("title")) {
             error("Events tab not found or headers changed (need Date and Title columns).")
@@ -34,7 +39,7 @@ object SheetParser {
             val dateStr = t.get(r, "date")
             if (title.isBlank() && dateStr.isBlank()) return@forEachIndexed
             val date = parseDate(dateStr)
-            if (date == null) { warnings += "Events row ${idx + 2} skipped: bad date \"$dateStr\""; return@forEachIndexed }
+            if (date == null) { warnings += "Events row ${idx + 2}${approxNote(approxRows)} skipped: bad date \"$dateStr\""; return@forEachIndexed }
             val start = parseTime(t.get(r, "starttime", "time"))
             val end = parseTime(t.get(r, "endtime"))
             val flight = t.get(r, "flight#", "flight", "flightnumber").replace(" ", "").uppercase(Locale.US)
@@ -48,6 +53,9 @@ object SheetParser {
                 address = t.get(r, "address"), flight = flight,
                 confirmation = t.get(r, "confirmation#", "confirmation"),
                 cost = parseMoney(t.get(r, "cost")), transport = t.get(r, "transport"), notes = t.get(r, "notes"),
+                currency = currencyOf(t.get(r, "currency").ifBlank { if (t.has("currency")) "" else r.getOrElse(15) { "" } }, t.get(r, "cost")),
+                paid = parseDate(t.get(r, "paid", "paidon", "datepaid").ifBlank { if (t.has("paid")) "" else r.getOrElse(16) { "" } })?.toString().orEmpty(),
+                status = t.get(r, "status").trim().let { if (it.equals("skipped", true) || it.equals("didn't do", true) || it.equals("did not do", true)) "Skipped" else "" },
                 seat = t.get(r, "seat", "seats", "seatnumber", "seatno"),
                 aircraft = t.get(r, "aircraft", "plane", "planetype", "aircrafttype"),
                 cabin = t.get(r, "cabin", "class", "cabinclass", "travelclass"),
@@ -56,7 +64,7 @@ object SheetParser {
         return out
     }
 
-    fun parseHotels(rows: List<List<String>>, warnings: MutableList<String>): List<HotelEntity> {
+    fun parseHotels(rows: List<List<String>>, warnings: MutableList<String>, approxRows: Boolean = false): List<HotelEntity> {
         val t = Table(rows)
         if (!t.has("lodgingname", "lodging", "hotelname", "name") || !t.has("checkindate")) error("Lodging tab headers not found.")
         val out = mutableListOf<HotelEntity>()
@@ -66,7 +74,7 @@ object SheetParser {
             if (name.isBlank()) return@forEachIndexed
             val inD = parseDate(t.get(r, "checkindate"))
             val outD = parseDate(t.get(r, "checkoutdate"))
-            if (inD == null || outD == null) { warnings += "Lodging row ${idx + 2} skipped: bad check-in/out date"; return@forEachIndexed }
+            if (inD == null || outD == null) { warnings += "Lodging row ${idx + 2}${approxNote(approxRows)} skipped: bad check-in/out date"; return@forEachIndexed }
             var id = "h" + Integer.toHexString("$name|$inD".hashCode())
             var n = 1
             while (!seen.add(id)) id = id.substringBefore('_') + "_" + n++
@@ -76,6 +84,9 @@ object SheetParser {
                 checkOutDate = outD.toString(), checkOutTime = parseTime(t.get(r, "checkouttime"))?.toString(),
                 confirmation = t.get(r, "confirmation#", "confirmation"), phone = t.get(r, "phone"),
                 cost = parseMoney(t.get(r, "cost")), notes = t.get(r, "notes"),
+                currency = currencyOf(t.get(r, "currency").ifBlank { if (t.has("currency")) "" else r.getOrElse(12) { "" } }, t.get(r, "cost")),
+                paid = parseDate(t.get(r, "paid", "paidon", "datepaid").ifBlank { if (t.has("paid")) "" else r.getOrElse(13) { "" } })?.toString().orEmpty(),
+                website = t.get(r, "website", "url", "link"),
             )
         }
         return out
@@ -89,9 +100,17 @@ object SheetParser {
     private val timeFormats = listOf("h:mm a", "h:mm:ss a", "H:mm", "H:mm:ss", "h a", "ha", "h:mma")
         .map { DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern(it).toFormatter(Locale.US) }
 
+    /** Google Sheets day number: days since 1899-12-30. 5 digits only (1927-2173), with an optional time
+     *  fraction ("46352.75"), so an ordinary number is never mistaken for a date. */
+    private val SHEETS_SERIAL = Regex("^[1-9]\\d{4}(\\.\\d+)?$")
+    private val SHEETS_EPOCH = LocalDate.of(1899, 12, 30)
+
     fun parseDate(s: String): LocalDate? {
         val v = s.trim()
         if (v.isEmpty()) return null
+        // 3.5.2: a sheet whose date column has no date format shows (and exports) a date as its day number,
+        // e.g. "46352" for 2026-11-26.
+        if (SHEETS_SERIAL.matches(v)) return SHEETS_EPOCH.plusDays(v.substringBefore('.').toLong())
         for (f in dateFormats) try { return LocalDate.parse(v, f) } catch (_: Exception) {}
         return null
     }
@@ -100,10 +119,29 @@ object SheetParser {
         val v = s.trim().replace(Regex("(?i)([ap])\\.?m\\.?$"), "$1m")
             .replace(Regex("(?i)(\\d)([ap]m)$"), "$1 $2")
         if (v.isEmpty()) return null
+        // A time stored as a fraction of a day ("0.75" = 6:00 PM), as an unformatted time cell shows it.
+        Regex("^0?\\.\\d+$").find(v)?.let {
+            val minutes = Math.round(v.toDouble() * 24 * 60).toInt()
+            if (minutes in 0 until 24 * 60) return LocalTime.of(minutes / 60, minutes % 60)
+        }
         for (f in timeFormats) try { return LocalTime.parse(v, f) } catch (_: Exception) {}
+        // 3.7.1: anything else people type -- "815am", "815 pm", "1715", "0930" -- the same rules as the Planner's form.
+        com.kl.travel.planner.core.Normalize.time(s)?.let { t ->
+            try { return LocalTime.parse(t, DateTimeFormatterBuilder().parseCaseInsensitive().appendPattern("h:mm a").toFormatter(Locale.US)) } catch (_: Exception) {}
+        }
         return null
     }
 
+    /** 5.11.0: the Currency column, else a currency written in the Cost cell itself ("25000 JPY", "¥25,000").
+     *  5.11.1: an older tab with no "Currency" heading yet still has its code in the column right after the last
+     *  standard one (Events P, Lodging M) -- it's only used when it really is a currency code. */
+    private fun currencyOf(column: String, cost: String): String =
+        com.kl.travel.planner.core.Money.code(column).takeIf { com.kl.travel.planner.core.Money.isCode(it) }
+            ?: com.kl.travel.planner.core.Money.detect(cost)
+
     private fun parseMoney(s: String): Double? =
         s.replace(Regex("[^0-9.\\-]"), "").toDoubleOrNull()
+
+    private fun approxNote(approxRows: Boolean) =
+        if (approxRows) " (row number approximate -- synced via the fallback export, which renumbers rows)" else ""
 }

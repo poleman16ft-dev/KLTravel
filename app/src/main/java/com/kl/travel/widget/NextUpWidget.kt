@@ -63,7 +63,7 @@ class NextUpWidget : AppWidgetProvider() {
         private suspend fun update(ctx: Context, mgr: AppWidgetManager, ids: IntArray) {
             val dao = TravelDb.get(ctx).dao()
             val prefs = Prefs(ctx)
-            val items = TripBuilder.build(dao.eventsOnce(prefs.activeTripId), dao.hotelsOnce(prefs.activeTripId))
+            val items = com.kl.travel.net.CheckoutTravel.build(prefs, dao.eventsOnce(prefs.activeTripId), dao.hotelsOnce(prefs.activeTripId))
             val now = LocalDateTime.now()
             val next = items.firstOrNull { it.sortKey >= now }
             val leave = next?.let { prefs.getStr("leave_${it.id}") }?.let { runCatching { LocalDateTime.parse(it) }.getOrNull() }

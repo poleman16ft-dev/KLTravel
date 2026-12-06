@@ -70,7 +70,7 @@ internal fun rememberMapLoadAllowed(html: String): Boolean {
 @Composable
 internal fun MapLimitNote() {
     androidx.compose.material3.Text(
-        "Map hidden: this month's map-load limit is used up. Raise it in Settings > Google usage. Times and directions still work.",
+        "Map hidden: this month's map-load limit is used up. Raise it in Travel settings > Google usage. Times and directions still work.",
         style = androidx.compose.material3.MaterialTheme.typography.bodySmall,
         color = androidx.compose.material3.MaterialTheme.colorScheme.error,
     )

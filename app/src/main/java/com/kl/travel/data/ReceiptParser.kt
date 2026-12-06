@@ -46,7 +46,14 @@ object ReceiptParser {
 
     private val STRONG = listOf("grand total", "total due", "amount due", "balance due", "total amount", "amount payable", "net total", "total payable", "total to pay")
     private val WEAK = listOf("total", "amount", "balance", "合計", "合计", "總計", "总计")
-    private val NOT_TOTAL = listOf("subtotal", "sub total", "sub-total", "change", "cash", "tender", "tip", "discount", "total items", "total qty", "item")
+    private val NOT_TOTAL = listOf("subtotal", "sub total", "sub-total", "change", "cash", "tender", "tip", "discount", "total items", "total qty", "item", "gratuity")
+    // A line naming the card that was charged, or a masked card number, mentions "amount"/"total"/"balance"
+    // often enough (e.g. "Amount charged to card ending 1234") that it can otherwise look like the strongest
+    // match on the receipt -- with its last 4 digits then mistaken for the total. Never a source of the total.
+    private val CARD_LINE = listOf(
+        "visa", "mastercard", "amex", "american express", "discover", "jcb", "unionpay",
+        "card no", "card num", "card #", "card ending", "acct ending", "account ending", "ending in", "last 4", "last four", "xxxx", "****",
+    )
 
     private fun pick(list: List<Pair<String, Double>>): Double? {
         if (list.isEmpty()) return null
@@ -54,21 +61,66 @@ object ReceiptParser {
         return (decimals.ifEmpty { list }).maxOf { it.second }
     }
 
+    private fun looksLikeCardLine(line: String) = CARD_LINE.any { line.lowercase().contains(it) }
+
+    /**
+     * 5.13.1 (King Louie, a Luchini Italian check at MGM Grand: "The app grab the check number and not the total
+     * cost"). Phone OCR often reads a receipt in columns -- every label first ("CHECK:", "TABLE:" ... "TOTAL:"),
+     * then every value ("3861329", "15" ... "214.58") -- so the line after "TOTAL:" was the check number. When the
+     * receipt has prices with cents, a total must have cents too: check, table, room and phone numbers never do.
+     * The last total on the receipt wins, so a handwritten total with the tip beats the printed one.
+     */
     fun total(lines: List<String>): Double? {
+        val receiptHasCents = lines.any { l -> amountsIn(l).any { hasTwoDecimals(it.first) } }
+        fun usable(list: List<Pair<String, Double>>) = if (receiptHasCents) list.filter { hasTwoDecimals(it.first) } else list
         fun scan(words: List<String>): Double? {
             var found: Double? = null
             lines.forEachIndexed { i, l ->
                 val lc = l.lowercase()
-                if (words.none { lc.contains(it) } || NOT_TOTAL.any { lc.contains(it) }) return@forEachIndexed
-                val here = pick(amountsIn(l)) ?: lines.getOrNull(i + 1)?.let { pick(amountsIn(it)) }
-                if (here != null && here > 0) found = here
+                if (words.none { lc.contains(it) } || NOT_TOTAL.any { lc.contains(it) } || looksLikeCardLine(l)) return@forEachIndexed
+                val next = lines.getOrNull(i + 1)?.takeUnless { looksLikeCardLine(it) || LABEL_ONLY.containsMatchIn(it) }
+                val here = pick(usable(amountsIn(l))) ?: next?.let { pick(usable(amountsIn(it))) }
+                // 5.13.2: a later "total" can't be smaller than the bill -- that's the tip sitting under it.
+                if (here != null && here > 0) found = maxOf(found ?: 0.0, here)
             }
             return found
         }
-        scan(STRONG)?.let { return it }
-        scan(WEAK)?.let { return it }
-        return pick(lines.flatMap { amountsIn(it) }.filter { hasTwoDecimals(it.first) })
+        val base = scan(STRONG) ?: scan(WEAK)
+        if (base != null) return withTip(lines, base)
+        // No keyword match at all: fall back to the largest amount with cents anywhere on the receipt. A
+        // masked card number has no decimals (so it's already excluded here), and a legitimate no-keyword
+        // "VISA 45.00"-style line is still a valid source in this last-resort scan. Tip-guide lines
+        // ("20%-39.60") are percentages of the bill, never the bill itself.
+        return pick(lines.filterNot { TIP_GUIDE.containsMatchIn(it) }.flatMap { amountsIn(it) }.filter { hasTwoDecimals(it.first) })
     }
+
+    /**
+     * 5.13.2 (King Louie, a Luchini Speakeasy check: $50.94 + $15.00 tip = $65.94 came in as $15.00). On a check with a
+     * gratuity/tip line the total is the bill plus the tip: when three amounts on it add up (bill + tip = total) the
+     * largest one is used, wherever the phone put them; else a tip written on the gratuity line is added to the bill.
+     */
+    private fun withTip(lines: List<String>, base: Double): Double {
+        if (lines.none { Regex("""(?i)\b(gratuity|tip)\b""").containsMatchIn(it) }) return base
+        val money = lines.filterNot { TIP_GUIDE.containsMatchIn(it) || looksLikeCardLine(it) }
+            .flatMap { amountsIn(it) }.filter { hasTwoDecimals(it.first) }.map { it.second }
+        fun near(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.005
+        val sums = money.indices.flatMap { i -> money.indices.filter { it != i }.mapNotNull { j ->
+            val bill = money[i]; val tip = money[j]
+            if (tip >= bill) return@mapNotNull null
+            money.withIndex().firstOrNull { (k, v) -> k != i && k != j && near(v, bill + tip) }?.value
+        } }
+        sums.maxOrNull()?.takeIf { it >= base }?.let { return it }
+        val tip = lines.firstOrNull { Regex("""(?i)^\s*(gratuity|tip)\b""").containsMatchIn(it) }
+            ?.let { pick(amountsIn(it).filter { a -> hasTwoDecimals(a.first) }) }
+        // On a tip check nothing is bigger than the total: if "total" matched only the tip (read in columns, the
+        // printed bill can sit far from its label), the bill is the largest amount on it.
+        val bill = maxOf(base, money.maxOrNull() ?: base)
+        return if (tip != null && tip < bill) bill + tip else bill
+    }
+
+    /** A label on its own ("Room number:", "Check #") -- the number after it isn't money. */
+    private val LABEL_ONLY = Regex("""(?i)^(check|chk|table|room|guest|order|ticket|invoice|receipt|phone|tel|server|cashier)\b""")
+    private val TIP_GUIDE = Regex("""\d{1,2}\s?%""")
 
     // ---------------------------------------------------------------- currency
 
@@ -136,8 +188,12 @@ object ReceiptParser {
         "Shopping" to listOf("mart", "mall", "store", "shop", "supermarket", "market", "7-eleven", "pharmacy", "drugstore", "boutique", "souvenir"),
     )
 
+    /** 5.13.1: a check with a table number and a tip line is a meal, even at a hotel (it was filed as Lodging). */
+    private val RESTAURANT_CHECK = listOf("table", "gratuity", "tip", "server", "guests", "covers")
+
     fun category(text: String): String {
         val t = " " + text.lowercase() + " "
+        if (RESTAURANT_CHECK.count { t.contains(it) } >= 2) return "Food"
         return CATEGORY_WORDS.firstOrNull { (_, words) -> words.any { t.contains(it) } }?.first ?: "Other"
     }
 }

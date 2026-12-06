@@ -1,5 +1,6 @@
 package com.kl.travel
 
+import com.kl.travel.data.Alliance
 import com.kl.travel.data.LoungeProgram
 import com.kl.travel.net.*
 import com.kl.travel.ui.loungeHtml
@@ -37,10 +38,63 @@ class LoungeTest {
     @Test fun accessMatching() {
         val mine = setOf(LoungeProgram.PRIORITY_PASS, LoungeProgram.AIRLINE_STATUS)
         assertEquals(listOf(LoungeProgram.PRIORITY_PASS), LoungeProgram.matches("Plaza Premium Lounge (T1)", mine))
-        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("EVA Air Infinity Lounge", mine))
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("EVA Air Infinity Lounge", mine, Alliance.STAR_ALLIANCE))
         assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("Centurion Lounge", mine))
         assertEquals(listOf(LoungeProgram.AMEX), LoungeProgram.matches("The Centurion Lounge", setOf(LoungeProgram.AMEX)))
         assertEquals(setOf(LoungeProgram.AMEX, LoungeProgram.CHASE), LoungeProgram.decode(LoungeProgram.encode(setOf(LoungeProgram.AMEX, LoungeProgram.CHASE))))
+    }
+
+    @Test fun airlineStatusOnlyMatchesTheSameAlliance() {
+        val mine = setOf(LoungeProgram.AIRLINE_STATUS)
+        // EVA Air Infinity Lounge is Star Alliance; a oneworld flyer shouldn't be shown as matching it.
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("EVA Air Infinity Lounge", mine, Alliance.ONEWORLD))
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("EVA Air Infinity Lounge", mine, Alliance.STAR_ALLIANCE))
+        // No known alliance for the flight: never claim a match, even if the lounge is a known alliance's.
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("EVA Air Infinity Lounge", mine, null))
+        // Cathay is oneworld; British Airways' Galleries lounges are too.
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("British Airways Galleries Lounge", mine, Alliance.ONEWORLD))
+    }
+
+    @Test fun ultraPremiumLoungesAreNeverMatchedByAllianceReciprocity() {
+        val mine = setOf(LoungeProgram.AIRLINE_STATUS, LoungeProgram.BUSINESS_TICKET)
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("United Polaris Lounge", mine, Alliance.STAR_ALLIANCE))
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("Lufthansa HON Circle Lounge", mine, Alliance.STAR_ALLIANCE))
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("SWISS First Class Lounge", mine, Alliance.STAR_ALLIANCE))
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("The Private Room (Singapore Airlines)", mine, Alliance.STAR_ALLIANCE))
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("British Airways Concorde Room", mine, Alliance.ONEWORLD))
+        // A regular Star Alliance lounge from the same flight still matches.
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS, LoungeProgram.BUSINESS_TICKET), LoungeProgram.matches("United Club", mine, Alliance.STAR_ALLIANCE))
+    }
+
+    @Test fun effectiveAddsBusinessTicketAutomaticallyFromCabin() {
+        assertEquals(setOf(LoungeProgram.PRIORITY_PASS, LoungeProgram.BUSINESS_TICKET), LoungeProgram.effective(setOf(LoungeProgram.PRIORITY_PASS), "Business"))
+        assertEquals(setOf(LoungeProgram.BUSINESS_TICKET), LoungeProgram.effective(emptySet(), "First"))
+        assertEquals(emptySet<LoungeProgram>(), LoungeProgram.effective(emptySet(), "Economy"))
+        // Never saved back into Settings' set; this is purely a per-flight, in-memory addition.
+        assertEquals(setOf(LoungeProgram.AMEX), LoungeProgram.effective(setOf(LoungeProgram.AMEX), ""))
+    }
+
+    @Test fun statusAllianceNarrowsAirlineStatusButNotABusinessTicket() {
+        val statusOnly = setOf(LoungeProgram.AIRLINE_STATUS)
+        // Status said to be in oneworld; this flight and lounge are Star Alliance -> no match.
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("United Club", statusOnly, Alliance.STAR_ALLIANCE, Alliance.ONEWORLD))
+        // Status in Star Alliance, flight and lounge Star Alliance -> matches.
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("United Club", statusOnly, Alliance.STAR_ALLIANCE, Alliance.STAR_ALLIANCE))
+        // Status alliance left unset -> falls back to matching whichever alliance the flight is in (old behavior).
+        assertEquals(listOf(LoungeProgram.AIRLINE_STATUS), LoungeProgram.matches("United Club", statusOnly, Alliance.STAR_ALLIANCE, null))
+        // A business/first ticket isn't narrowed by statusAlliance -- it's tied to that flight's own cabin, not stored status.
+        val ticketOnly = setOf(LoungeProgram.BUSINESS_TICKET)
+        assertEquals(listOf(LoungeProgram.BUSINESS_TICKET), LoungeProgram.matches("United Club", ticketOnly, Alliance.STAR_ALLIANCE, Alliance.ONEWORLD))
+    }
+
+    @Test fun allianceOfFlight() {
+        assertEquals(Alliance.STAR_ALLIANCE, Airlines.allianceOf("BR49"))
+        assertEquals(Alliance.ONEWORLD, Airlines.allianceOf("JL12"))
+        assertEquals(Alliance.SKYTEAM, Airlines.allianceOf("DL100"))
+        // No alliance (Emirates), and Philippine Airlines deliberately not yet tagged oneworld.
+        assertNull(Airlines.allianceOf("EK203"))
+        assertNull(Airlines.allianceOf("PR103"))
+        assertNull(Airlines.allianceOf("XX1"))
     }
 
     @Test fun mapHtmlEscapesNames() {
@@ -58,8 +112,8 @@ class LoungeTest {
 
     @Test fun businessTicketMatchesAirlineLoungesOnly() {
         val biz = setOf(LoungeProgram.BUSINESS_TICKET)
-        assertEquals(listOf(LoungeProgram.BUSINESS_TICKET), LoungeProgram.matches("EVA Air Infinity Lounge", biz))
-        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("Plaza Premium Lounge", biz))
+        assertEquals(listOf(LoungeProgram.BUSINESS_TICKET), LoungeProgram.matches("EVA Air Infinity Lounge", biz, Alliance.STAR_ALLIANCE))
+        assertEquals(emptyList<LoungeProgram>(), LoungeProgram.matches("Plaza Premium Lounge", biz, Alliance.STAR_ALLIANCE))
         assertEquals(listOf("eva", "infinity", "the star"), Airlines.ownLoungeWords("BR49"))
         assertEquals(emptyList<String>(), Airlines.ownLoungeWords("XX1"))
     }

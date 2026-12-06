@@ -1,0 +1,33 @@
+From: no-reply@email.mycebupacific.com
+Subject: Your Itinerary Receipt for Booking No. ABC123
+Date: 2026-09-18
+
+Confirmed
+BOOKING REFERENCE NO.
+ABC123
+Flight Details
+ MNL-CEB
+   5J561
+1 Nov 2026 DEPARTURE
+6:05am Manila - Ninoy Aquino International Airport
+
+1 Nov 2026 ARRIVAL
+7:35am Cebu - Mactan-Cebu International Airport
+
+ CEB-TAG
+   DG6811
+1 Nov 2026 DEPARTURE
+9:10am Cebu - Mactan-Cebu International Airport
+
+1 Nov 2026 ARRIVAL
+9:55am Bohol - Bohol - Panglao International Airport
+
+Guest Details
+ MR sam smith
+Adult
+ MNL - CEB
+ Seat 12C
+ CEB - TAG
+ Seat 3D
+Payment Details
+ ApprovedCredit / Debit Card19 Sep, 2026301462767PHP 8,000.00

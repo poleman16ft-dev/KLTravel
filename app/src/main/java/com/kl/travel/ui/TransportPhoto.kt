@@ -100,7 +100,7 @@ fun TransportPhotoCard(vm: TravelViewModel, item: TripItem, modifier: Modifier =
     )
 }
 
-private suspend fun resolve(ctx: android.content.Context, itemFile: java.io.File, source: TransportImages.Source, vehicle: String): TransportShot {
+internal suspend fun resolve(ctx: android.content.Context, itemFile: java.io.File, source: TransportImages.Source, vehicle: String): TransportShot {
     if (UserPhotos.has(itemFile)) decodeScaled(itemFile.path)?.let { return TransportShot.Ready(it.asImageBitmap(), "Your photo", null, mine = true) }
     return when (source) {
         TransportImages.Source.None -> TransportShot.Empty
@@ -111,7 +111,7 @@ private suspend fun resolve(ctx: android.content.Context, itemFile: java.io.File
                 UserPhotos.has(mine) -> decodeScaled(mine.path)?.let { TransportShot.Ready(it.asImageBitmap(), vehicle.ifBlank { "My vehicle" }, null, mine = true) }
                     ?: TransportShot.Empty
                 plan != null -> fromPlan(ctx, plan)
-                else -> TransportShot.Hint("Driving yourself? Add your vehicle (type or photo) in Settings > My vehicle to see it here.")
+                else -> TransportShot.Hint("Driving yourself? Add your vehicle (type or photo) in Travel settings > My vehicle to see it here.")
             }
         }
         is TransportImages.Source.Search -> fromPlan(ctx, source.plan)

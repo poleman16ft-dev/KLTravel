@@ -52,7 +52,7 @@ abstract class TravelDao {
     open suspend fun replaceExpenses(l: List<ExpenseEntity>) { clearAllExpenses(); insertExpenses(l.map { it.copy(id = 0) }) }
 }
 
-@Database(entities = [EventEntity::class, HotelEntity::class, ExpenseEntity::class], version = 5, exportSchema = false)
+@Database(entities = [EventEntity::class, HotelEntity::class, ExpenseEntity::class], version = 9, exportSchema = false)
 abstract class TravelDb : RoomDatabase() {
     abstract fun dao(): TravelDao
 
@@ -85,10 +85,37 @@ abstract class TravelDb : RoomDatabase() {
                 db.execSQL("ALTER TABLE expenses ADD COLUMN originalAmount REAL NOT NULL DEFAULT 0")
             }
         }
+        /** v6: lodging rows can carry their own website, for when it's not a chain the app already knows. */
+        val MIGRATION_5_6 = object : androidx.room.migration.Migration(5, 6) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE hotels ADD COLUMN website TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        /** v7: who paid each expense, for splitting costs between travellers. */
+        val MIGRATION_6_7 = object : androidx.room.migration.Migration(6, 7) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN paidBy TEXT NOT NULL DEFAULT ''")
+            }
+        }
+        /** v8 (5.11.0): each planned cost's currency and the day it was paid. */
+        val MIGRATION_7_8 = object : androidx.room.migration.Migration(7, 8) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                listOf("events", "hotels").forEach { t ->
+                    db.execSQL("ALTER TABLE $t ADD COLUMN currency TEXT NOT NULL DEFAULT ''")
+                    db.execSQL("ALTER TABLE $t ADD COLUMN paid TEXT NOT NULL DEFAULT ''")
+                }
+            }
+        }
+        /** v9 (5.12.0): an event's Status ("Skipped" = didn't do it). */
+        val MIGRATION_8_9 = object : androidx.room.migration.Migration(8, 9) {
+            override fun migrate(db: androidx.sqlite.db.SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE events ADD COLUMN status TEXT NOT NULL DEFAULT ''")
+            }
+        }
         @Volatile private var inst: TravelDb? = null
         fun get(ctx: Context): TravelDb = inst ?: synchronized(this) {
             inst ?: Room.databaseBuilder(ctx.applicationContext, TravelDb::class.java, "kltravel.db")
-                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+                .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)
                 .build().also { inst = it }
         }
     }

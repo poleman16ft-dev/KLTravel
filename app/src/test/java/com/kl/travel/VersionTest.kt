@@ -29,6 +29,14 @@ class VersionTest {
         assertEquals(Regex("## Template (\\d+\\.\\d+)").find(changelog)!!.groupValues[1], Versions.TEMPLATE)
     }
 
+    @Test fun bundledChangelogMatchesTheRealOne() {
+        // Settings > About > What's new reads assets/CHANGELOG.md -- this is the only thing keeping that
+        // copy from going stale the next time CHANGELOG.md gets a new entry and this file doesn't.
+        val bundled = File(root, "app/src/main/assets/CHANGELOG.md")
+        assertTrue("bundled copy must exist", bundled.exists())
+        assertEquals(changelog, bundled.readText())
+    }
+
     @Test fun bundledTemplateCarriesItsVersion() {
         val xlsx = File(root, "app/src/main/assets/KLTravel_Template.xlsx")
         assertTrue(xlsx.exists())

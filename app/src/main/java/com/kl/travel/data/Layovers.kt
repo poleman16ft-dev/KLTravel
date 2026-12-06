@@ -131,7 +131,13 @@ object Layovers {
             var arr = base; var dep = bDep; var live = false
             cached(a.id)?.let { c -> ARR_LIVE.find(c)?.let { m -> nearest(base, m.groupValues[1]).let { if (it != arr) { arr = it; live = true } } } }
             cached(b.id)?.let { c -> DEP_LIVE.find(c)?.let { m -> nearest(bDep, m.groupValues[1]).let { if (it != dep) { dep = it; live = true } } } }
-            val hotel = items.any { it.kind == ItemKind.HOTEL_IN && !it.date.isBefore(base.toLocalDate()) && !it.date.isAfter(bDep.toLocalDate()) }
+            // 5.13.3 (King Louie: a 2h 30m Taipei connection said "Overnight stopover with a hotel stay in between" because the
+            // Tokyo hotel's check-in that afternoon was on the same date). A hotel counts only when its check-in falls inside the
+            // layover, or the layover runs through the night after its check-in day (a late arrival checks in after the listed time).
+            val hotel = items.any { h ->
+                h.kind == ItemKind.HOTEL_IN && (h.start?.let { it > arr && it < dep } == true ||
+                    (!h.date.isBefore(arr.toLocalDate()) && h.date.isBefore(dep.toLocalDate())))
+            }
             out += Layover(a, b, hub, arr, dep, live, hotel)
         }
         return out

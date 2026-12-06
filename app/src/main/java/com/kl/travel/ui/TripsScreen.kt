@@ -14,6 +14,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -50,6 +51,7 @@ fun TripsScreen(vm: TravelViewModel) {
     var deleteId by rememberSaveable { mutableStateOf<Long?>(null) }
 
     Scaffold(
+        modifier = Modifier.swipeBack(enabled = canClose, onBack = { vm.showTrips = false }),
         topBar = {
             TopAppBar(
                 title = { Text("Your trips") },
@@ -67,6 +69,8 @@ fun TripsScreen(vm: TravelViewModel) {
                 Text("Add a trip with its Google Sheet link. You can keep as many trips as you like and switch between them here.", style = MaterialTheme.typography.bodyMedium)
                 Spacer(Modifier.height(12.dp))
                 OutlinedButton(onClick = { ctx.copyTemplateToSheets() }) { Text("Get a blank sheet (template)") }
+                Spacer(Modifier.height(8.dp))
+                OpenSharedTripButton(vm)
             }
         } else {
             LazyColumn(Modifier.padding(pad), contentPadding = PaddingValues(16.dp, 16.dp, 16.dp, 96.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -75,6 +79,7 @@ fun TripsScreen(vm: TravelViewModel) {
                         onOpen = { vm.selectTrip(t.id) }, onEdit = { vm.tripError = null; editId = t.id }, onDelete = { deleteId = t.id })
                 }
                 item { Text("Tap a trip to open it. Each trip keeps its own timeline, lodging and expenses.", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+                item { OpenSharedTripButton(vm) }
             }
         }
     }
@@ -104,7 +109,7 @@ fun TripsScreen(vm: TravelViewModel) {
 @Composable
 private fun TripCard(t: Trip, span: TripSpan?, active: Boolean, onOpen: () -> Unit, onEdit: () -> Unit, onDelete: () -> Unit) {
     val colors = if (active) CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer) else CardDefaults.cardColors()
-    Card(Modifier.fillMaxWidth().clickable(onClick = onOpen), colors = colors) {
+    Card(Modifier.fillMaxWidth().clickable(onClickLabel = "Open this trip", onClick = onOpen), colors = colors) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -141,4 +146,17 @@ private fun TripDialog(title: String, initial: Trip?, error: String?, onDismiss:
         confirmButton = { Button(onClick = { onSave(name, link) }) { Text("Save") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
+}
+
+/** 3.9.0: open a .kltrip file someone sent you (when tapping it in the message didn't offer KL Travel). */
+@Composable
+private fun OpenSharedTripButton(vm: TravelViewModel) {
+    val ctx = LocalContext.current
+    val picker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            val text = runCatching { ctx.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() } }.getOrNull()
+            if (text.isNullOrBlank()) vm.syncMessage = "Couldn't read that file." else vm.receiveShared(text)
+        }
+    }
+    OutlinedButton(onClick = { picker.launch(arrayOf("*/*")) }, modifier = Modifier.testTag("openShared")) { Text("Open a shared trip") }
 }

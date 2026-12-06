@@ -1,5 +1,7 @@
 package com.kl.travel.ui
 
+import androidx.compose.ui.platform.testTag
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -33,15 +35,22 @@ import java.util.Locale
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DetailScreen(vm: TravelViewModel, item: TripItem, onBack: () -> Unit) {
+fun DetailScreen(vm: TravelViewModel, item: TripItem, onBack: () -> Unit, onEdit: ((com.kl.travel.planner.core.EditMatch.Key) -> Unit)? = null,
+                 onStatus: ((com.kl.travel.planner.core.EditMatch.Key, String) -> Unit)? = null) {
+    val ctx = LocalContext.current
     BackHandler(onBack = onBack)
     LaunchedEffect(item.id) { vm.onDetailShown(item) }
 
     Scaffold(
+        modifier = Modifier.swipeBack(onBack = onBack),
         topBar = {
             TopAppBar(
                 title = { Text(item.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
                 navigationIcon = { IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") } },
+                actions = {
+                    val key = if (onEdit != null) editKeyFor(vm, item) else null
+                    if (key != null) TextButton(onClick = { onEdit!!(key) }, modifier = Modifier.testTag("edit_entry")) { Text("Edit") }
+                },
             )
         },
     ) { pad ->
@@ -50,8 +59,20 @@ fun DetailScreen(vm: TravelViewModel, item: TripItem, onBack: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             if ((item.kind == ItemKind.HOTEL_IN || item.kind == ItemKind.HOTEL_OUT) && item.location.isNotBlank())
-                HotelPhoto(item.location, item.address)
-            InfoCard(item)
+                PlacePhoto(item.location, item.address, noun = "lodging")
+            if (com.kl.travel.data.Categories.wantsPlacePhoto(item))
+                PlacePhoto(item.location.ifBlank { item.title }, item.address, noun = com.kl.travel.data.Categories.placeNoun(item.type))
+            InfoCard(item, vm)
+            // 5.5.0: confirmation screenshots, on any event or stay.
+            ConfirmShotsCard(vm, com.kl.travel.data.ConfirmShots.key(item), when {
+                item.kind == ItemKind.HOTEL_IN || item.kind == ItemKind.HOTEL_OUT -> "booking"
+                item.isFlight -> "flight"
+                else -> "booking"
+            })
+            OutlinedButton(onClick = { ctx.addToCalendar(item) }, modifier = Modifier.testTag("add_to_calendar")) {
+                Icon(Icons.Filled.Event, null); Spacer(Modifier.width(6.dp)); Text("Add to calendar")
+            }
+            if (item.kind == ItemKind.HOTEL_IN || item.kind == ItemKind.HOTEL_OUT) HotelBookingButton(item)
             if (item.isFlight) {
                 val all by vm.items.collectAsState()
                 val connections = remember(all, item.id) { com.kl.travel.data.Layovers.find(all) { vm.flightCache(it) } }
@@ -67,18 +88,28 @@ fun DetailScreen(vm: TravelViewModel, item: TripItem, onBack: () -> Unit) {
             if (item.isFlight) LoungeCard(item, com.kl.travel.net.LoungeClient.airportCodes(item.location, item.title), item.address, vm.prefs)
             when {
                 item.needsTravel -> TravelCard(vm, item)
-                item.kind != ItemKind.HOTEL_OUT -> Text(
+                // A hotel checkout doesn't get the full "getting there" route/leave-by card (you're already
+                // there), but its address is exactly what you need directions BACK to from wherever you are --
+                // dinner, an activity, anywhere -- so it still gets a plain Directions button. Same rule for
+                // any other row that skips the full card but still has somewhere to point to.
+                item.wantsDirectionsButton -> OutlinedButton(onClick = { ctx.navigateTo(item.address, "d") }) {
+                    Icon(Icons.Filled.Navigation, null); Spacer(Modifier.width(6.dp)); Text("Directions")
+                }
+                else -> Text(
                     "No address on this row, so no route. Add one in the Address column of your sheet.",
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            // 5.12.0 (King Louie: "go to an event and click something at the bottom that says something like did not
+            // do"): saved as Status in the trip sheet, so the whole group sees it. Events only (not stays).
+            if (item.kind != ItemKind.HOTEL_IN && item.kind != ItemKind.HOTEL_OUT) DidNotDoSection(vm, item, onStatus)
             Spacer(Modifier.height(24.dp))
         }
     }
 }
 
 @Composable
-private fun InfoCard(item: TripItem) {
+private fun InfoCard(item: TripItem, vm: TravelViewModel) {
     val ctx = LocalContext.current
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,7 +126,7 @@ private fun InfoCard(item: TripItem) {
             }
             Text("${item.date.format(DAY_LONG_FMT)} · $time", style = MaterialTheme.typography.bodyMedium)
             if (item.address.isNotBlank()) {
-                Row(Modifier.clickable { ctx.openInMaps(item.address) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.clickable(onClickLabel = "Open in Maps") { ctx.openInMaps(item.address) }, verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Filled.Place, null, Modifier.size(18.dp), tint = MaterialTheme.colorScheme.secondary)
                     Spacer(Modifier.width(6.dp))
                     Text(item.address, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.secondary)
@@ -113,10 +144,31 @@ private fun InfoCard(item: TripItem) {
             if (item.phone.isNotBlank()) {
                 TextButton(onClick = { ctx.dial(item.phone) }) { Icon(Icons.Filled.Call, null); Spacer(Modifier.width(6.dp)); Text(item.phone) }
             }
-            item.cost?.takeIf { it > 0 }?.let { Text("Planned cost: ${money(it)}", style = MaterialTheme.typography.bodyMedium) }
+            item.cost?.takeIf { it > 0 }?.let {
+                // 5.11.0: in its own currency, converted to "Show costs in" (paid: that day's rate; not paid: today's).
+                Text("Planned cost: ${vm.costText(it, item.currency, item.paid)}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("detail_cost"))
+                val cur = item.currency.ifBlank { vm.showCurrency }
+                if (cur != vm.showCurrency) Text(
+                    if (item.paid.isNotBlank()) "Paid ${item.paid} · converted at that day's rate" else "Not paid yet · converted at today's rate",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                else if (item.paid.isNotBlank()) Text("Paid ${item.paid}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
             if (item.transport.isNotBlank()) Text("Planned transport: ${item.transport}", style = MaterialTheme.typography.bodyMedium)
             if (item.notes.isNotBlank()) Text(item.notes, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * The sheet's own Website column for this stay, if the user filled one in; otherwise a known hotel
+ * group's "Manage booking" / account page matched from the stay's name; otherwise a search for its own site.
+ */
+@Composable
+private fun HotelBookingButton(item: TripItem) {
+    val ctx = LocalContext.current
+    val site = com.kl.travel.net.Hotels.forHotel(item.location.ifBlank { item.title }, item.website)
+    OutlinedButton(onClick = { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(site.url))) }) {
+        Icon(Icons.Filled.Hotel, null); Spacer(Modifier.width(6.dp)); Text("Manage booking on ${site.name}")
     }
 }
 
@@ -150,7 +202,7 @@ private fun FlightCard(vm: TravelViewModel, item: TripItem) {
             OutlinedButton(onClick = {
                 com.kl.travel.net.Airlines.firstReference(item.confirmation)?.let { ctx.copyText("Booking code", it, toast = false) }
                 ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(airline.url)))
-            }) { Text("Change seat on ${airline.name}") }
+            }) { Text("Manage booking on ${airline.name}") }
             if (com.kl.travel.net.Airlines.firstReference(item.confirmation) != null)
                 Text("Your booking code is copied when you tap. Paste it on their page with your last name.", style = MaterialTheme.typography.labelSmall, color = dim)
             val lines = f.text?.lines().orEmpty()
@@ -201,7 +253,7 @@ private fun TravelCard(vm: TravelViewModel, item: TripItem) {
             val userKey = MapsKey.userKey(ctx)
             val hasKey = MapsKey.effective(ctx) != null
             if (!hasKey) {
-                Text("Maps key missing: add your Google Maps key in Settings.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
+                Text("Maps key missing: add your Google Maps key in Travel settings.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
             }
             if (rs.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
             rs.error?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
@@ -281,5 +333,57 @@ private fun RouteMap(route: com.kl.travel.net.RouteResult?) {
             route.path.forEach { b.include(it) }
             runCatching { camera.animate(CameraUpdateFactory.newLatLngBounds(b.build(), 100)) }
         }
+    }
+}
+
+/** What identifies [item]'s row in the trip sheet, for Edit. Lodging check-in/out items point back to their stay. */
+internal fun editKeyFor(vm: TravelViewModel, item: TripItem): com.kl.travel.planner.core.EditMatch.Key? = when (item.kind) {
+    ItemKind.HOTEL_IN, ItemKind.HOTEL_OUT -> vm.hotels.value.firstOrNull { it.id == item.id.substringBeforeLast("_") }
+        ?.let { com.kl.travel.planner.core.EditMatch.lodgingKey(it.name, it.checkInDate) }
+    else -> com.kl.travel.planner.core.EditMatch.eventKey(item.date.toString(), item.start?.toLocalTime()?.toString().orEmpty(), item.title)
+}
+
+/** Opens the phone's calendar app with this entry filled in; the person reviews it and taps Save there. */
+internal fun android.content.Context.addToCalendar(item: TripItem) {
+    val e = com.kl.travel.data.CalendarExport.event(item)
+    val zone = java.time.ZoneId.systemDefault()
+    val i = android.content.Intent(android.content.Intent.ACTION_INSERT).setData(android.provider.CalendarContract.Events.CONTENT_URI)
+        .putExtra(android.provider.CalendarContract.Events.TITLE, e.title)
+        .putExtra(android.provider.CalendarContract.Events.EVENT_LOCATION, e.location)
+        .putExtra(android.provider.CalendarContract.Events.DESCRIPTION, e.description)
+    if (e.start != null) {
+        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.start.atZone(zone).toInstant().toEpochMilli())
+        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_END_TIME, (e.end ?: e.start.plusHours(1)).atZone(zone).toInstant().toEpochMilli())
+    } else {
+        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_ALL_DAY, true)
+        i.putExtra(android.provider.CalendarContract.EXTRA_EVENT_BEGIN_TIME, e.date.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+    }
+    try { startActivity(i) } catch (_: android.content.ActivityNotFoundException) { toast("No calendar app found") }
+}
+
+
+/** 5.12.0: "Didn't do it" at the bottom of an event (and "Undo" once it's marked). */
+@Composable
+private fun DidNotDoSection(vm: TravelViewModel, item: TripItem, onStatus: ((com.kl.travel.planner.core.EditMatch.Key, String) -> Unit)?) {
+    val key = editKeyFor(vm, item)
+    HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
+    if (item.skipped) {
+        Card(Modifier.fillMaxWidth().testTag("didnt_do_banner"), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.DoNotDisturbOn, null, tint = MaterialTheme.colorScheme.onErrorContainer)
+                Spacer(Modifier.width(10.dp))
+                Text("You didn't do this one", Modifier.weight(1f), color = MaterialTheme.colorScheme.onErrorContainer, fontWeight = FontWeight.Medium)
+                if (onStatus != null && key != null) TextButton(onClick = { onStatus(key, "") }, modifier = Modifier.testTag("didnt_do_undo")) { Text("Undo") }
+            }
+        }
+    } else {
+        OutlinedButton(
+            onClick = { if (key != null) onStatus?.invoke(key, "Skipped") },
+            enabled = onStatus != null && key != null,
+            modifier = Modifier.fillMaxWidth().testTag("didnt_do"),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        ) { Icon(Icons.Filled.DoNotDisturbOn, null); Spacer(Modifier.width(6.dp)); Text("Didn't do it") }
+        Text("Marks it as not done in the trip sheet, so your group sees it too. You can undo it.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }

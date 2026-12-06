@@ -1,5 +1,9 @@
 package com.kl.travel.ui
 
+import androidx.compose.ui.text.style.TextAlign
+
+import androidx.compose.ui.platform.testTag
+
 import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -40,6 +44,8 @@ fun ExpensesScreen(vm: TravelViewModel, pad: PaddingValues) {
     val ctx = LocalContext.current
     val expenses by vm.expenses.collectAsState()
     val planned by vm.plannedTotal.collectAsState()
+    val plannedByCat by vm.plannedByCategory.collectAsState()
+    val travellers by vm.travellers.collectAsState()
     var showAdd by remember { mutableStateOf(false) }
     var pickSource by remember { mutableStateOf(false) }
     var viewing by remember { mutableStateOf<ExpenseEntity?>(null) }
@@ -65,40 +71,58 @@ fun ExpensesScreen(vm: TravelViewModel, pad: PaddingValues) {
             item {
                 Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        SummaryLine("Planned (from sheet)", money(planned))
-                        SummaryLine("Spent so far", money(spent))
-                        SummaryLine("Spent today", money(spentToday))
+                        SummaryLine("Planned (from sheet)", vm.usdText(planned))
+                        SummaryLine("Spent so far", vm.usdText(spent))
+                        SummaryLine("Spent today", vm.usdText(spentToday))
                         HorizontalDivider()
                         val left = planned - spent
-                        SummaryLine(if (left >= 0) "Left in plan" else "Over plan", money(kotlin.math.abs(left)), bold = true)
+                        SummaryLine(if (left >= 0) "Left in plan" else "Over plan", vm.usdText(kotlin.math.abs(left)), bold = true)
                     }
                 }
             }
-            if (expenses.isNotEmpty()) item {
-                Card(Modifier.fillMaxWidth()) {
+            val budget = com.kl.travel.data.Budget.compare(plannedByCat, expenses)
+            if (budget.isNotEmpty()) item {
+                Card(Modifier.fillMaxWidth().testTag("budget_card")) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text("Spent by category", fontWeight = FontWeight.Bold)
-                        expenses.groupBy { it.category }.map { (c, l) -> Triple(c, l.sumOf { it.amount }, l.size) }
-                            .sortedByDescending { it.second }
-                            .forEach { (c, sum, n) -> SummaryLine("$c ($n)", money(sum)) }
+                        Text("Budget vs. actual", fontWeight = FontWeight.Bold)
+                        Row { Text("", Modifier.weight(1.2f)); listOf("Planned", "Spent", "Left").forEach {
+                            Text(it, Modifier.weight(1f), style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.End) } }
+                        budget.forEach { r ->
+                            Row {
+                                Text(r.category, Modifier.weight(1.2f), style = MaterialTheme.typography.bodyMedium)
+                                Text(vm.usdText(r.planned), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+                                Text(vm.usdText(r.spent), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.End)
+                                Text((if (r.left < 0) "-" else "") + vm.usdText(kotlin.math.abs(r.left)), Modifier.weight(1f), style = MaterialTheme.typography.bodySmall,
+                                    textAlign = TextAlign.End, color = if (r.left < 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = if (r.left < 0) FontWeight.Bold else FontWeight.Normal)
+                            }
+                        }
+                        val days = com.kl.travel.data.Budget.byDay(expenses)
+                        if (days.isNotEmpty()) {
+                            HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                            Text("Spent by day", style = MaterialTheme.typography.labelLarge)
+                            days.take(10).forEach { (d, sum) -> SummaryLine(LocalDate.parse(d).format(DAY_FMT), vm.usdText(sum)) }
+                        }
                         val receipts = expenses.count { it.receiptPath.isNotBlank() }
                         if (receipts > 0) Text("$receipts receipt photo${if (receipts == 1) "" else "s"} saved on this phone",
                             style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }
+            item { SplitCard(vm, expenses, travellers) }
             if (expenses.isEmpty()) item {
                 Text("Nothing logged yet. Tap the camera to scan a receipt, or + to type an expense.", Modifier.padding(top = 16.dp), style = MaterialTheme.typography.bodyMedium)
             }
             items(expenses) { e ->
-                Row(Modifier.fillMaxWidth().clickable(enabled = e.receiptPath.isNotBlank()) { viewing = e }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.fillMaxWidth().clickable(enabled = e.receiptPath.isNotBlank(), onClickLabel = "View receipt photo") { viewing = e }, verticalAlignment = Alignment.CenterVertically) {
                     if (e.receiptPath.isNotBlank()) Icon(Icons.Filled.Receipt, "Has receipt photo", Modifier.padding(end = 8.dp), tint = MaterialTheme.colorScheme.primary)
                     Column(Modifier.weight(1f)) {
                         Text("${e.category}${if (e.note.isNotBlank()) " · ${e.note}" else ""}", fontWeight = FontWeight.Medium)
                         val orig = if (e.currency != "USD" && e.originalAmount > 0) " · ${e.currency} ${String.format(Locale.US, "%,.2f", e.originalAmount)}" else ""
-                        Text(LocalDate.parse(e.date).format(DAY_FMT) + orig, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        val payer = if (travellers.size >= 2) " · paid by " + (travellers.firstOrNull { it.equals(e.paidBy, true) } ?: travellers.first()) else ""
+                        Text(LocalDate.parse(e.date).format(DAY_FMT) + orig + payer, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
-                    Text(money(e.amount), fontWeight = FontWeight.Bold)
+                    Text(vm.usdText(e.amount), fontWeight = FontWeight.Bold)
                     IconButton(onClick = { vm.deleteExpense(e) }) { Icon(Icons.Filled.Delete, "Delete") }
                 }
                 HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
@@ -128,7 +152,7 @@ fun ExpensesScreen(vm: TravelViewModel, pad: PaddingValues) {
             title = { Text(if (e.note.isNotBlank()) e.note else e.category) },
             text = {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("${e.category} · ${LocalDate.parse(e.date).format(DAY_FMT)} · ${money(e.amount)}" +
+                    Text("${e.category} · ${LocalDate.parse(e.date).format(DAY_FMT)} · ${vm.usdText(e.amount)}" +
                         if (e.currency != "USD" && e.originalAmount > 0) " (${e.currency} ${String.format(Locale.US, "%,.2f", e.originalAmount)})" else "")
                     ReceiptImage(e.receiptPath, Modifier.fillMaxWidth(), fit = true)
                 }
@@ -141,6 +165,7 @@ fun ExpensesScreen(vm: TravelViewModel, pad: PaddingValues) {
         var amount by remember { mutableStateOf("") }
         var note by remember { mutableStateOf("") }
         var cat by remember { mutableStateOf(CATEGORIES[0]) }
+        var paidBy by remember { mutableStateOf(travellers.firstOrNull().orEmpty()) }
         AlertDialog(
             onDismissRequest = { showAdd = false },
             title = { Text("Add expense") },
@@ -152,11 +177,12 @@ fun ExpensesScreen(vm: TravelViewModel, pad: PaddingValues) {
                     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                         CATEGORIES.forEach { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c) }) }
                     }
+                    PaidByChips(travellers, paidBy) { paidBy = it }
                 }
             },
             confirmButton = {
                 TextButton(enabled = amount.toDoubleOrNull() != null, onClick = {
-                    vm.addExpense(cat, amount.toDouble(), note.trim()); showAdd = false
+                    vm.addExpense(cat, amount.toDouble(), note.trim(), paidBy = paidBy); showAdd = false
                 }) { Text("Save") }
             },
             dismissButton = { TextButton(onClick = { showAdd = false }) { Text("Cancel") } },
@@ -177,6 +203,8 @@ private fun ReceiptReview(vm: TravelViewModel, d: TravelViewModel.ReceiptDraft) 
     var usd by remember(d) { mutableStateOf("") }
     var usdEdited by remember(d) { mutableStateOf(false) }
     var fxNote by remember(d) { mutableStateOf<String?>(null) }
+    val travellers by vm.travellers.collectAsState()
+    var paidBy by remember(d) { mutableStateOf(travellers.firstOrNull().orEmpty()) }
 
     val amt = amount.replace(",", "").toDoubleOrNull()
     val cur = currency.trim().uppercase()
@@ -215,11 +243,12 @@ private fun ReceiptReview(vm: TravelViewModel, d: TravelViewModel.ReceiptDraft) 
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     CATEGORIES.forEach { c -> FilterChip(selected = cat == c, onClick = { cat = c }, label = { Text(c) }) }
                 }
+                PaidByChips(travellers, paidBy) { paidBy = it }
             }
         },
         confirmButton = {
             TextButton(enabled = usdValue != null && dateValue != null, onClick = {
-                vm.saveReceipt(cat, usdValue!!, merchant.trim(), dateValue!!, if (cur.length == 3) cur else "USD", if (cur == "USD") 0.0 else (amt ?: 0.0))
+                vm.saveReceipt(cat, usdValue!!, merchant.trim(), dateValue!!, if (cur.length == 3) cur else "USD", if (cur == "USD") 0.0 else (amt ?: 0.0), paidBy)
             }) { Text("Save") }
         },
         dismissButton = { TextButton(onClick = { vm.discardReceipt() }) { Text("Discard") } },
@@ -238,5 +267,53 @@ private fun SummaryLine(label: String, value: String, bold: Boolean = false) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(label, fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
         Text(value, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+    }
+}
+
+/** "Paid by" choice, shown only when two or more people share the trip's costs. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PaidByChips(people: List<String>, selected: String, onPick: (String) -> Unit) {
+    if (people.size < 2) return
+    Text("Paid by", style = MaterialTheme.typography.labelMedium)
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        people.forEach { p -> FilterChip(selected = selected.equals(p, true), onClick = { onPick(p) }, label = { Text(p) },
+            modifier = Modifier.testTag("paidby_$p")) }
+    }
+}
+
+/** Who's sharing the trip's costs, what each person is owed or owes, and the payments that settle it. */
+@Composable
+private fun SplitCard(vm: TravelViewModel, expenses: List<ExpenseEntity>, people: List<String>) {
+    var editing by remember { mutableStateOf(false) }
+    var names by remember(people) { mutableStateOf(people.joinToString(", ")) }
+    Card(Modifier.fillMaxWidth().testTag("split_card")) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text("Split costs", fontWeight = FontWeight.Bold)
+            if (people.size < 2 || editing) {
+                Text("Type everyone sharing costs on this trip, separated by commas, starting with yourself. Each expense is shared equally.",
+                    style = MaterialTheme.typography.bodySmall)
+                OutlinedTextField(names, { names = it }, label = { Text("People (e.g. Me, Ana, Ben)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth().testTag("split_names"))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { vm.saveTravellers(com.kl.travel.data.Split.parseNames(names)); editing = false },
+                        modifier = Modifier.testTag("split_save")) { Text("Save") }
+                    if (editing) TextButton(onClick = { editing = false }) { Text("Cancel") }
+                }
+            } else {
+                val bal = com.kl.travel.data.Split.balances(expenses, people)
+                bal.forEach { (p, v) ->
+                    SummaryLine(p, when { v > 0.004 -> "is owed ${vm.usdText(v)}"; v < -0.004 -> "owes ${vm.usdText(-v)}"; else -> "even" })
+                }
+                val pay = com.kl.travel.data.Split.settle(bal)
+                if (pay.isNotEmpty()) {
+                    HorizontalDivider(Modifier.padding(vertical = 4.dp))
+                    Text("To settle up", style = MaterialTheme.typography.labelLarge)
+                    pay.forEach { t -> Text("${t.from} pays ${t.to} ${vm.usdText(t.amount)}", style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.testTag("split_transfer")) }
+                }
+                TextButton(onClick = { editing = true }) { Text("Change people") }
+            }
+        }
     }
 }

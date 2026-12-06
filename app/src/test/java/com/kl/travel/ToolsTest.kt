@@ -5,6 +5,7 @@ import com.kl.travel.data.TripItem
 import com.kl.travel.net.DayWeather
 import com.kl.travel.net.WeatherClient
 import com.kl.travel.ui.convertAmount
+import com.kl.travel.ui.fxQuickCodes
 import com.kl.travel.widget.NextUpWidget
 import org.junit.Assert.*
 import org.junit.Test
@@ -23,6 +24,14 @@ class ToolsTest {
         assertEquals(1120.0, convertAmount("1,000", 1.12)!!, 1e-9)
         assertNull(convertAmount("abc", 2.0))
         assertNull(convertAmount("10", null))
+    }
+
+    @Test fun fxQuickCodesLeadsWithTheDefaultAndDropsTheCurrentSelection() {
+        assertEquals(listOf("USD", "PHP", "JPY", "TWD", "EUR"), fxQuickCodes("USD", "GBP"))
+        // Already on the default: no chip for where you already are, but the rest still show.
+        assertEquals(listOf("PHP", "JPY", "TWD", "EUR"), fxQuickCodes("USD", "USD"))
+        // A default that's also in the hardcoded list isn't offered twice.
+        assertEquals(listOf("EUR", "PHP", "JPY", "TWD"), fxQuickCodes("EUR", "USD"))
     }
 
     @Test fun describesWeatherCodes() {

@@ -99,7 +99,7 @@ class GoogleUsageTest {
         assertEquals(3, GoogleUsage.used(p, GoogleApi.PLACES))            // the refused call was not counted
         assertEquals(0, GoogleUsage.used(p, GoogleApi.ROUTES))            // other APIs are separate
         val e = assertThrows(GoogleUsage.LimitReached::class.java) { GoogleUsage.require(p, GoogleApi.PLACES) }
-        assertTrue(e.message!!.contains("limit reached (3)")); assertTrue(e.message!!.contains("Settings > Google usage"))
+        assertTrue(e.message!!.contains("limit reached (3)")); assertTrue(e.message!!.contains("Travel settings > Google usage"))
     }
 
     @Test fun defaultsAreWellInsideGooglesFreeAllowance() {
@@ -145,7 +145,7 @@ class GoogleUsageTest {
         GoogleUsage.setCap(p, GoogleApi.PLACES, 0)
         val r = LoungeClient.load(ctx, "TPE", "")
         assertTrue(r.exceptionOrNull()!!.message!!.contains("limit reached"))
-        val h = HotelPhotoClient.fetch(ctx, "Caesar Park", "Taipei")
+        val h = PlacePhotoClient.fetch(ctx, "Caesar Park", "Taipei")
         assertTrue(h.exceptionOrNull()!!.message!!.contains("limit reached"))
         assertEquals(0, GoogleUsage.used(p, GoogleApi.PLACES))
     }

@@ -24,4 +24,12 @@ class MapsKeyTest {
     @Test fun routeHtmlRejectsBadKey() {
         assertThrows(IllegalArgumentException::class.java) { routeHtml("a\"b", emptyList(), null, null) }
     }
+
+    @Test fun keyChangedBumpsVersion() {
+        val before = MapsKey.version
+        MapsKey.keyChanged()
+        assertEquals(before + 1, MapsKey.version)
+        MapsKey.keyChanged(); MapsKey.keyChanged()
+        assertEquals(before + 3, MapsKey.version)
+    }
 }

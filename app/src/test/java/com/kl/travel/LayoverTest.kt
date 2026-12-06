@@ -149,13 +149,25 @@ Date,Start Time,End Time,Type,Title,Location,Address,Flight #,Confirmation #,Cos
         val hotels = """
 Lodging Name,Address,Check-In Date,Check-In Time,Check-Out Date,Check-Out Time,Confirmation #,Phone,Cost,Notes
 Caesar Park Taipei,"Caesar Park Taipei, Taipei City 100, Taiwan",2027-03-20,,2027-03-21,,K2E7Y1,,,Guests: 2; 1 night
+The Strings by InterContinental Tokyo,"The Strings by InterContinental Tokyo, 26-1 Konan, Minato City, Tokyo",2027-02-23,3:00 PM,2027-02-25,11:00 AM,X1,,,Guests: 2
 """.trim()
         val warn = mutableListOf<String>()
         val items = TripBuilder.build(SheetParser.parseEvents(Csv.parse(events), warn), SheetParser.parseHotels(Csv.parse(hotels), warn))
         val found = Layovers.find(items)
         assertEquals(listOf("BR49>BR184", "BR278>BR50"), found.map { it.from.flight + ">" + it.to.flight })
+        // 5.14.1 ("The hotel is out of order from the flight"): Caesar Park has no check-in time and BR278 lands in Taipei at
+        // 9:20 PM, so check-in is 10:30 PM -- after the flight, not 3:00 PM above it. The Strings keeps its own 3:00 PM.
+        val caesarIn = items.single { it.kind == ItemKind.HOTEL_IN && "Caesar" in it.title }
+        assertEquals(LocalDateTime.of(2027, 3, 20, 22, 30), caesarIn.start)
+        val sorted = items.sortedBy { it.sortKey }.map { it.title }
+        assertTrue(sorted.indexOf("EVA BR278 — MNL → TPE") < sorted.indexOf(caesarIn.title))
+        assertEquals(LocalDateTime.of(2027, 2, 23, 15, 0), items.single { it.kind == ItemKind.HOTEL_IN && "Strings" in it.title }.start)
+        assertEquals("no flight that day: 3:00 PM", LocalDateTime.of(2027, 3, 3, 15, 0), TripBuilder.lateCheckIn(items, LocalDate.of(2027, 3, 3)))
+        assertEquals("lands 12:00 PM: still 3:00 PM", LocalDateTime.of(2027, 2, 23, 15, 0), TripBuilder.lateCheckIn(items, LocalDate.of(2027, 2, 23)))
         // Feb 23: lands 5:25 AM (from the note, since End Time is blank), next flight 7:55 AM
         assertEquals(150L, found[0].minutes); assertEquals(LayoverLevel.OK, found[0].level)
+        // 5.13.3: the Tokyo check-in later that day (3:00 PM) is not a hotel stay during the Taipei connection.
+        assertFalse(found[0].hotel)
         assertEquals("2h 30m", found[0].durationText())
         // Mar 20-21: lands 9:20 PM, leaves 7:45 PM next day, with the hotel in between
         assertEquals(1345L, found[1].minutes); assertEquals(LayoverLevel.STAY, found[1].level); assertTrue(found[1].hotel)

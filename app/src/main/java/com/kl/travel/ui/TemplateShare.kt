@@ -60,3 +60,21 @@ fun Context.shareBackup(json: String) {
     val i = Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     startActivity(Intent.createChooser(i, "Save backup to").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
 }
+
+/** 3.9.0: send the open trip as a .kltrip file. Someone with KL Travel taps it to get the whole trip (and its updates);
+ *  the message text is the plain day-by-day plan, for anyone without the app. */
+fun Context.shareTripFile(name: String, json: String, plainText: String, from: String = "", updates: Boolean = true, webLink: String? = null) {
+    val dir = java.io.File(cacheDir, "shared").also { it.mkdirs() }
+    val f = java.io.File(dir, com.kl.travel.data.TripShare.fileName(name)).also { it.writeText(json) }
+    val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.files", f)
+    val i = Intent(Intent.ACTION_SEND).setType(com.kl.travel.data.TripShare.MIME)
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, name.ifBlank { "Trip" } + " (KL Travel trip)")
+        .putExtra(Intent.EXTRA_TEXT, (if (from.isNotBlank()) "$from shared a trip with you. " else "I shared my trip with you. ") +
+            "If you have KL Travel, tap the attached file and choose KL Travel (or in KL Travel: Trips > Open a shared trip). " +
+            (if (updates) "It stays up to date when I change it." else "This copy won't update by itself.") +
+            // 5.4.0: no app? The web link opens in any browser.
+            (if (webLink != null) "\n\nNo KL Travel? See it in any browser (always the latest plan):\n$webLink" else "") + "\n\n" + plainText)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    startActivity(Intent.createChooser(i, "Share trip with").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+}

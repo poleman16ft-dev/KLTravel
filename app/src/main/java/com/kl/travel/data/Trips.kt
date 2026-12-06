@@ -30,6 +30,11 @@ object Trips {
     fun legacy(url: String, lastSync: Long): List<Trip> =
         if (url.isBlank()) emptyList() else listOf(Trip(LEGACY_ID, "My trip", url.trim(), lastSync))
 
+    /** 3.9.0: did a sync bring in anything new? (Row order doesn't count.) Used to tell people a trip shared with
+     *  them was updated. */
+    fun changed(oldEvents: List<EventEntity>, newEvents: List<EventEntity>, oldHotels: List<HotelEntity>, newHotels: List<HotelEntity>): Boolean =
+        oldEvents.toSet() != newEvents.toSet() || oldHotels.toSet() != newHotels.toSet()
+
     fun cleanName(name: String, existing: List<Trip>): String = name.trim().ifBlank { "Trip ${existing.size + 1}" }.take(40)
 }
 

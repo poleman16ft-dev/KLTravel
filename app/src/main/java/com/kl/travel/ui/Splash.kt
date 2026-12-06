@@ -26,13 +26,17 @@ import kotlinx.coroutines.delay
 internal const val SPLASH_MAX_MS = 12000L
 internal const val SPLASH_TAP_TAG = "splashTap"
 
+/** True while the logo video is still on screen (3.8.0), so the first-run setup pop-up waits until it's gone instead of
+ *  opening on top of it. False outside SplashGate (tests, previews). */
+val LocalSplashShowing = androidx.compose.runtime.staticCompositionLocalOf { false }
+
 /** The rotating KL crown video (res/raw/kl_splash.mp4) on black, played to the end, with the version number underneath. Shown once per launch. */
 @Composable
 fun SplashGate(content: @Composable () -> Unit) {
     var showing by rememberSaveable { mutableStateOf(true) }
     LaunchedEffect(Unit) { delay(SPLASH_MAX_MS); showing = false }
     Box(Modifier.fillMaxSize()) {
-        content()
+        CompositionLocalProvider(LocalSplashShowing provides showing) { content() }
         AnimatedVisibility(visible = showing, exit = fadeOut()) {
           Box(Modifier.fillMaxSize()) {
             // The video sits above the version text (not behind it) because a video surface draws over anything stacked on it.

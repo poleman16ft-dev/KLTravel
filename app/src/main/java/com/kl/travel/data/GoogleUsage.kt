@@ -15,7 +15,7 @@ enum class GoogleApi(val id: String, val label: String, val defaultCap: Int, val
  */
 object GoogleUsage {
     class LimitReached(val api: GoogleApi, val cap: Int) :
-        Exception("Monthly ${api.label.substringBefore(" (")} limit reached ($cap). Raise it in Settings > Google usage if you want more.")
+        Exception("Monthly ${api.label.substringBefore(" (")} limit reached ($cap). Raise it in Travel settings > Google usage if you want more.")
 
     private fun monthKey(api: GoogleApi) = "gu_${api.id}_month"
     private fun countKey(api: GoogleApi) = "gu_${api.id}_n"

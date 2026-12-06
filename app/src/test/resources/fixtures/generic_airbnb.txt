@@ -1,0 +1,9 @@
+From: automated@airbnb.com
+Subject: Your reservation at Casa del Sol is confirmed
+Date: 2026-09-10
+
+Thanks for booking with Airbnb!
+Confirmation Code: HMXQ7RST
+Check-in: Sep 25, 2026 after 4:00 PM
+Check-out: Sep 26, 2026 by 11:00 AM
+Casa del Sol

@@ -21,11 +21,12 @@ class TemplateTest {
         ev[1] = listOf("2027-02-23", "12:10 PM", "4:00 PM", "Flight", "EVA BR184 - TPE > NRT", "Taipei Taoyuan (TPE) T2", "Taiwan Taoyuan International Airport Terminal 2",
             "BR184", "ABC123", "420", "Rideshare", "", "32A", "Boeing 777-300ER", "Business")
         val lo = mutableListOf(res("template_lodging.csv").first(), emptyList<String>())
-        lo[1] = listOf("The Strings by InterContinental Tokyo", "2-16-1 Konan, Minato-ku, Tokyo", "2027-02-23", "3:00 PM", "2027-02-25", "12:00 PM", "86582339", "", "981.38", "2 nights")
+        lo[1] = listOf("The Strings by InterContinental Tokyo", "2-16-1 Konan, Minato-ku, Tokyo", "2027-02-23", "3:00 PM", "2027-02-25", "12:00 PM", "86582339", "", "981.38", "2 nights", "")
         val w = mutableListOf<String>()
         val e = SheetParser.parseEvents(ev, w).single(); val h = SheetParser.parseHotels(lo, w).single()
         assertEquals("Business", e.cabin); assertEquals("32A", e.seat); assertEquals("Boeing 777-300ER", e.aircraft); assertEquals("BR184", e.flight)
         assertEquals("The Strings by InterContinental Tokyo", h.name); assertEquals("86582339", h.confirmation)
+        assertEquals("", h.website)
         assertTrue(w.isEmpty())
     }
 
@@ -34,6 +35,14 @@ class TemplateTest {
         val older = listOf(listOf("Hotel Name", "Check-In Date", "Check-Out Date"), listOf("Inn", "2027-03-01", "2027-03-02"))
         assertEquals("Inn", SheetParser.parseHotels(newer, mutableListOf()).single().name)
         assertEquals("Inn", SheetParser.parseHotels(older, mutableListOf()).single().name)
+    }
+
+    @Test fun websiteColumnIsOptionalAndParsesWhenPresent() {
+        val rows = listOf(
+            listOf("Lodging Name", "Check-In Date", "Check-Out Date", "Website"),
+            listOf("Sunset Garden Inn", "2027-03-01", "2027-03-02", "sunsetgardeninn.com"),
+        )
+        assertEquals("sunsetgardeninn.com", SheetParser.parseHotels(rows, mutableListOf()).single().website)
     }
 
     @Test fun picksLodgingTabBeforeHotels() {

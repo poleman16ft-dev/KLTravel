@@ -1,2 +1,8 @@
 sdk.dir=/PATH/TO/Android/Sdk   # Android Studio fills this in
 MAPS_API_KEY=PASTE_YOUR_GOOGLE_MAPS_KEY_HERE
+# Ads/billing -- all optional; see README "Free vs. Pro" for what each does and how to get it.
+# Blank/missing: ads use Google's public test IDs, giveaway codes refuse to redeem (explicit
+# message, not a silent bypass).
+ADMOB_APP_ID=PASTE_YOUR_ADMOB_APP_ID_HERE
+ADMOB_BANNER_UNIT_ID=PASTE_YOUR_ADMOB_BANNER_UNIT_ID_HERE
+GIVEAWAY_REDEEM_URL=PASTE_THE_APPS_SCRIPT_WEB_APP_EXEC_URL_HERE

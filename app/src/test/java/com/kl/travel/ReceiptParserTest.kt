@@ -64,4 +64,38 @@ class ReceiptParserTest {
         val r = ReceiptParser.parse("")
         assertEquals("", r.merchant); assertNull(r.total); assertNull(r.date); assertEquals("", r.currency); assertEquals("Other", r.category)
     }
+
+    // Reported bug: a masked card number sitting right under a bare "Total" label (with the actual amount a
+    // line further down) was picked up by the "check the next line" fallback -- the card's last 4 digits came
+    // back as the total instead of the real amount.
+    @Test fun aMaskedCardNumberRightAfterTotalIsNotMistakenForIt() {
+        val r = ReceiptParser.parse("""
+            Beach Bar
+            03/01/2027
+            Mai Tai 12.00
+            Fries 6.00
+            Subtotal 18.00
+            Tax 1.50
+            Total
+            VISA ************1234
+            19.50
+            Approved
+        """.trimIndent())
+        assertEquals(19.5, r.total!!, 0.0)
+    }
+
+    // Same bug, different shape: a stray "amount"/"balance" mention next to the card's last 4 (e.g. "Amount
+    // charged to card ending 1234") used to win because the total-scan takes the LAST matching line, not the
+    // first -- so it overrode a total already found correctly earlier in the receipt.
+    @Test fun aStrayCardMentionDoesNotOverrideAnAlreadyFoundTotal() {
+        val r = ReceiptParser.parse("Beach Bar\n03/01/2027\nTotal 19.50\nAmount charged to card ending 1234")
+        assertEquals(19.5, r.total!!, 0.0)
+    }
+
+    @Test fun cardLinesAreNeverTreatedAsAnAmountSource() {
+        for (line in listOf(
+            "VISA ************1234", "Card ending 1234", "Card No: **** **** **** 1234",
+            "MASTERCARD XXXX1234", "Account ending in 1234", "Last 4: 1234",
+        )) assertNull(line, ReceiptParser.total(listOf("Total", line)))
+    }
 }

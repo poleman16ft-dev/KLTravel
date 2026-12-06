@@ -32,16 +32,26 @@ fun sourceLabel(w: DayWeather) = when (w.source) {
     else -> "typical, from last year"
 }
 
+/**
+ * The currency converter's quick-pick "to" chips: the configured default always leads (so there's always a
+ * one-tap way back to it), followed by the other common codes, deduplicated, with whichever one is already
+ * selected left out (no point offering a chip for where you already are).
+ */
+fun fxQuickCodes(default: String, current: String): List<String> =
+    (listOf(default) + listOf("PHP", "JPY", "TWD", "USD", "EUR")).distinct().filter { it != current }
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
-fun ToolsScreen(vm: TravelViewModel, pad: PaddingValues) {
+fun ToolsScreen(vm: TravelViewModel, pad: PaddingValues, onClose: () -> Unit = {}) {
     var vaultOpen by rememberSaveable { mutableStateOf(false) }
     if (vaultOpen) {
+        // VaultScreen has its own swipe-back (close the open doc first, then the vault); this screen's own
+        // swipe-back below is only mounted while that branch isn't, so the two never compete over one gesture.
         VaultScreen(vm, pad, onClose = { vaultOpen = false; vm.lockVault() })
         return
     }
 
-    Column(Modifier.padding(pad)) {
+    Column(Modifier.padding(pad).swipeBack(onBack = onClose)) {
         TopAppBar(title = { Text("Tools") })
         Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             CurrencyCard(vm)
@@ -74,8 +84,8 @@ private fun CurrencyCard(vm: TravelViewModel) {
                 singleLine = true, modifier = Modifier.weight(1f))
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("PHP", "JPY", "TWD", "USD", "EUR").filter { it != vm.fxTo }.forEach { c ->
-                AssistChip(onClick = { vm.setFxPair(vm.fxFrom, c) }, label = { Text("to $c") })
+            fxQuickCodes(vm.fxDefaultTo, vm.fxTo).forEach { c ->
+                AssistChip(onClick = { vm.setFxPair(vm.fxFrom, c) }, label = { Text(if (c == vm.fxDefaultTo) "to $c (default)" else "to $c") })
             }
         }
         when {

@@ -50,9 +50,9 @@ object FlightClient {
     suspend fun fetch(prefs: Prefs, flightNumber: String, date: LocalDate): Result<FlightStatus?> =
         withContext(Dispatchers.IO) {
             runCatching {
-                if (prefs.flightKey.isBlank()) error("Add a flight API key in Settings.")
+                if (prefs.flightKey.isBlank()) error("Add a flight API key in Travel settings.")
                 if (prefs.flightCallsThisMonth >= prefs.flightMonthlyCap) {
-                    error("Monthly flight-lookup limit reached (${prefs.flightMonthlyCap}). Raise it in Settings if your plan allows.")
+                    error("Monthly flight-lookup limit reached (${prefs.flightMonthlyCap}). Raise it in Travel settings if your plan allows.")
                 }
                 val fn = flightNumber.replace(" ", "").uppercase()
                 prefs.countFlightCall()

@@ -111,9 +111,37 @@ fun Context.openGrab(address: String) {
 
 fun Context.dial(phone: String) = launch(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${phone.filter { it.isDigit() || it == '+' }}")))
 
+/**
+ * Opens Claude with [prompt] already typed in (claude.ai routes to the Claude app automatically if it's
+ * installed, otherwise a browser), so the person can just hit send. The prompt also goes on the clipboard,
+ * since not every client fills the chat box in from a URL -- that's the fallback if it opens empty.
+ */
+// setUpWithClaude moved to ui/ClaudeSetupHelp.kt in 5.5.2 (it now checks in when you come back from Claude).
+
 fun Context.toast(msg: String) = Toast.makeText(this, msg, Toast.LENGTH_SHORT).show()
 
 fun Context.copyText(label: String, text: String, toast: Boolean = true) {
     (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
     if (toast) toast("$label copied")
+}
+
+/** Whatever's on the clipboard as plain text, or null if there's nothing (or it's not text). */
+fun Context.pasteText(): String? =
+    (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip
+        ?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(this)?.toString()
+
+/** Compose's LocalContext is usually an Activity wrapped in one or more ContextWrappers (themed
+ * context, etc.); Play Billing's launchBillingFlow needs the real Activity, not a wrapper. */
+fun Context.findActivity(): android.app.Activity? {
+    var c = this
+    while (c is android.content.ContextWrapper) {
+        if (c is android.app.Activity) return c
+        c = c.baseContext
+    }
+    return null
+}
+
+/** 5.0.0: opens a web link (a Google Maps sharing link, Google Maps). */
+fun Context.openUrl(url: String) {
+    if (url.isNotBlank()) launch(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
 }

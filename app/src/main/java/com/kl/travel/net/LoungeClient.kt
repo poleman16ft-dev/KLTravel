@@ -80,7 +80,7 @@ object LoungeClient {
         val old = cached(prefs, code)
         if (!force && old != null && System.currentTimeMillis() - old.fetchedAt < FRESH_MS) return@withContext Result.success(old)
         runCatching {
-            val key = MapsKey.effective(ctx) ?: error("Add your Google Maps key in Settings to see lounges.")
+            val key = MapsKey.effective(ctx) ?: error("Add your Google Maps key in Travel settings to see lounges.")
             val airportName = addressHint.substringBefore(",").trim().takeIf { it.contains("airport", true) } ?: "$code airport"
             val airport = parsePlaces(post(ctx, key, "places.location,places.displayName",
                 JSONObject().put("textQuery", "$airportName ($code)").put("maxResultCount", 1).toString())).firstOrNull()

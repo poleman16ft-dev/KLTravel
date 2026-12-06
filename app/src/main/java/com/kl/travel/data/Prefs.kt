@@ -35,7 +35,16 @@ class Prefs(ctx: Context) {
     }
 
     fun updateTrip(t: Trip) = saveTrips(trips().map { if (it.id == t.id) t else it })
-    fun deleteTrip(id: Long) = saveTrips(trips().filter { it.id != id })
+    fun deleteTrip(id: Long) { saveTrips(trips().filter { it.id != id }); setShared(id, false) }
+
+    /** 3.9.0: trips someone shared with you. They update from the sender's sheet, also in the background, and you
+     *  get a notification when they change. */
+    fun sharedTripIds(): Set<Long> = (sp.getString("sharedTrips", "") ?: "").split(',').mapNotNull { it.trim().toLongOrNull() }.toSet()
+    fun isShared(id: Long) = id in sharedTripIds()
+    fun setShared(id: Long, on: Boolean) {
+        val s = sharedTripIds().let { if (on) it + id else it - id }
+        sp.edit().putString("sharedTrips", s.sorted().joinToString(",")).apply()
+    }
     fun setTripSynced(id: Long, at: Long) { trips().firstOrNull { it.id == id }?.let { updateTrip(it.copy(lastSync = at)) } }
 
     /** The active trip's sheet link (older code and Settings read and write it here). */
@@ -52,6 +61,19 @@ class Prefs(ctx: Context) {
     /** Per-trip cache keys (the legacy trip keeps the old key names). */
     fun tripKey(base: String): String = activeTripId.let { if (it == Trips.LEGACY_ID) base else "${base}_t$it" }
 
+    /** 5.6.0: this person's own "KL Master Config" spreadsheet (in their Google Drive), once found or made. */
+    var masterConfigId: String
+        get() = sp.getString("masterConfigId", "") ?: ""
+        set(v) = sp.edit().putString("masterConfigId", v).apply()
+    /** When the last sync with it worked (0 = never). */
+    var masterConfigSyncedAt: Long
+        get() = sp.getLong("masterConfigSyncedAt", 0L)
+        set(v) = sp.edit().putLong("masterConfigSyncedAt", v).apply()
+    /** What the app knew at that sync, hashed, so a start-up sync only happens again when something new is known. */
+    var masterConfigFingerprint: String
+        get() = sp.getString("masterConfigFp", "") ?: ""
+        set(v) = sp.edit().putString("masterConfigFp", v).apply()
+
     /** Google Maps key typed into Settings (overrides the key baked in at build time). */
     var mapsKey: String
         get() = sp.getString("mapsKey", "") ?: ""
@@ -67,6 +89,29 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("liveTraffic", true)
         set(v) = sp.edit().putBoolean("liveTraffic", v).apply()
 
+    /** 5.13.0: "phone" (follow the phone), "light" or "dark". */
+    var themeMode: String
+        get() = com.kl.travel.ui.ThemeMode.of(sp.getString("themeMode", "phone"))
+        set(v) = sp.edit().putString("themeMode", com.kl.travel.ui.ThemeMode.of(v)).apply()
+
+    /** 5.11.0: costs on the trip are shown in (and converted to) this currency. A cost with no currency is in it. */
+    var showCurrency: String
+        get() = sp.getString("showCurrency", "USD") ?: "USD"
+        set(v) = sp.edit().putString("showCurrency", v.trim().uppercase().take(3)).apply()
+
+    /** Tools > Currency converter's "To" currency, the first time it's ever used (and the chip that resets back to it). Defaults to USD. */
+    var fxDefaultTo: String
+        get() = sp.getString("fxDefaultTo", "USD") ?: "USD"
+        set(v) = sp.edit().putString("fxDefaultTo", v.trim().uppercase().take(3)).apply()
+
+    // ---- event card details (More > Settings > Card details) ----
+    var cardFields: String
+        get() = sp.getString("cardFields", "") ?: ""
+        set(v) = sp.edit().putString("cardFields", v).apply()
+    var cardShowCost: Boolean
+        get() = sp.getBoolean("cardShowCost", true)
+        set(v) = sp.edit().putBoolean("cardShowCost", v).apply()
+
     // ---- lounge access ----
     var loungePrograms: Set<LoungeProgram>
         get() = LoungeProgram.decode(sp.getString("loungePrograms", "") ?: "")
@@ -74,6 +119,11 @@ class Prefs(ctx: Context) {
     var loungeNotes: String
         get() = sp.getString("loungeNotes", "") ?: ""
         set(v) = sp.edit().putString("loungeNotes", v.trim()).apply()
+
+    /** Which alliance your ticked Airline status is actually in, so it only matches that alliance's lounges. Unset = any (old behavior). */
+    var statusAlliance: Alliance?
+        get() = sp.getString("statusAlliance", "")?.let { n -> Alliance.entries.firstOrNull { it.name == n } }
+        set(v) = sp.edit().putString("statusAlliance", v?.name ?: "").apply()
 
     // ---- flight provider ----
     var flightProvider: String   // "aerodatabox" | "aviationstack"
@@ -117,6 +167,23 @@ class Prefs(ctx: Context) {
         get() = sp.getBoolean("useMyLocation", true)
         set(v) = sp.edit().putBoolean("useMyLocation", v).apply()
 
+    // ---- Pro (one-time $5 purchase, removes ads) ----
+    /** Cached locally so the UI doesn't flash ads while the Billing client reconnects on launch;
+     * [ProManager] overwrites it from the real Play Billing answer as soon as that comes back. */
+    var isProCached: Boolean
+        get() = sp.getBoolean("isPro", false)
+        set(v) = sp.edit().putBoolean("isPro", v).apply()
+
+    /** The giveaway code that unlocked Pro on this device, if it was unlocked that way. */
+    var proUnlockCode: String
+        get() = sp.getString("proUnlockCode", "") ?: ""
+        set(v) = sp.edit().putString("proUnlockCode", v.trim().uppercase()).apply()
+
+    /** 3.8.0: the "setup is optional" pop-up on the first-run guide has been answered (shown once). */
+    var setupIntroSeen: Boolean
+        get() = sp.getBoolean("setupIntroSeen", false)
+        set(v) = sp.edit().putBoolean("setupIntroSeen", v).apply()
+
     /** True once the first-run setup has been finished or skipped. */
     var setupDone: Boolean
         get() = sp.getBoolean("setupDone", false)
@@ -127,12 +194,26 @@ class Prefs(ctx: Context) {
         mapsKey.isBlank() && flightKey.isBlank()
 
     // ---- per-item state ----
+    /** 4.1.0: minutes between checks of shared trips (one of SharedCheck.OPTIONS). */
+    var sharedCheckMin: Int
+        get() = SharedCheck.normalize(sp.getInt("sharedCheckMin", SharedCheck.DEFAULT_MIN))
+        set(v) = sp.edit().putInt("sharedCheckMin", SharedCheck.normalize(v)).apply()
+
+    /** 3.9.3: your name on trips you share ("Luis shared this trip"). */
+    var shareName: String
+        get() = sp.getString("shareName", "") ?: ""
+        set(v) = sp.edit().putString("shareName", v.trim().take(40)).apply()
+
     fun savedMode(id: String): String? = sp.getString("mode_$id", null)
     fun setMode(id: String, mode: String) = sp.edit().putString("mode_$id", mode).apply()
 
     fun getStr(key: String): String? = sp.getString(key, null)
     fun putStr(key: String, v: String) = sp.edit().putString(key, v).apply()
     fun getLong(key: String): Long = sp.getLong(key, 0L)
+    fun travellers(tripId: Long): List<String> = Split.parseNames(sp.getString(Split.key(tripId), "") ?: "")
+    fun setTravellers(tripId: Long, names: List<String>) = sp.edit().putString(Split.key(tripId), names.joinToString(", ")).apply()
+    fun checklist(tripId: Long): List<CheckItem> = Checklist.decode(sp.getString(Checklist.key(tripId), "[]"))
+    fun setChecklist(tripId: Long, items: List<CheckItem>) = sp.edit().putString(Checklist.key(tripId), Checklist.encode(items)).apply()
     fun putLong(key: String, v: Long) = sp.edit().putLong(key, v).apply()
     fun getInt(key: String, def: Int = -1): Int = sp.getInt(key, def)
     fun putInt(key: String, v: Int) = sp.edit().putInt(key, v).apply()

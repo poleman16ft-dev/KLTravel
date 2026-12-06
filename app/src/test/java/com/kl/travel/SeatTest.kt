@@ -42,6 +42,25 @@ class SeatTest {
         assertTrue(Airlines.forFlight("XX12").url.startsWith("https://www.google.com/search"))
     }
 
+    /** Every airline the app knows by name or alliance gets its own manage-booking page, not a Google search fallback. */
+    @Test fun everyKnownAirlineHasItsOwnManageBookingSite() {
+        val codes = listOf(
+            "BR", "PR", "DG", "5J", "AA", "DL", "UA", "WN", "AS", "B6", "NK", "F9", "HA", "AC", "NH", "JL", "CI", "CX", "SQ", "KE",
+            "OZ", "TG", "MH", "GA", "QF", "EK", "QR", "EY", "TK", "LH", "BA", "AF", "KL", "AM", "LA", "AK", "Z2", "VJ", "VN", "MU",
+            "CA", "CZ", "IT", "JQ", "3K", "UO", "CM", "AV", "IB", "AY", "SK", "LX", "OS", "QP",
+            "A3", "AI", "NZ", "SN", "OU", "MS", "ET", "AZ", "LO", "ZH", "SA", "TP", "FJ", "WY", "AT", "RJ", "UL",
+            "AR", "UX", "KQ", "ME", "SV", "RO", "VS",
+        )
+        for (c in codes) {
+            val a = Airlines.forFlight("${c}1")
+            assertFalse("$c should have its own site, not a Google search fallback", a.url.startsWith("https://www.google.com/search"))
+            assertTrue("$c's manage-booking URL should be https", a.url.startsWith("https://"))
+        }
+        // Deliberately left out rather than guessed: OK (retired, folded into Smartwings/QS) and MF (no confident URL found).
+        assertTrue(Airlines.forFlight("OK1").url.startsWith("https://www.google.com/search"))
+        assertTrue(Airlines.forFlight("MF1").url.startsWith("https://www.google.com/search"))
+    }
+
     @Test fun seatMapsLinksGoStraightToSeatMaps() {
         val h = "https://seatmaps.com/airlines/"
         assertEquals(h + "br-eva-air/boeing-787-9/", Airlines.seatMapsUrl("BR49", "Boeing 787-9"))

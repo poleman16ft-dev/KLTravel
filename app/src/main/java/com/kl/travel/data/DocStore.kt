@@ -10,7 +10,9 @@ import org.json.JSONObject
 import java.io.File
 import java.util.UUID
 
-data class VaultDoc(val id: String, val label: String, val name: String, val mime: String, val addedAt: Long) {
+data class VaultDoc(val id: String, val label: String, val name: String, val mime: String, val addedAt: Long,
+                    /** Expiry date as yyyy-MM-dd, or "" when not set. Used for the passport/visa expiry warnings. */
+                    val expires: String = "") {
     val isPdf get() = mime == "application/pdf"
 }
 
@@ -28,7 +30,7 @@ class DocStore(ctx: Context) {
         val a = JSONArray(index.readText())
         (0 until a.length()).map {
             val o = a.getJSONObject(it)
-            VaultDoc(o.getString("id"), o.getString("label"), o.getString("name"), o.getString("mime"), o.getLong("at"))
+            VaultDoc(o.getString("id"), o.getString("label"), o.getString("name"), o.getString("mime"), o.getLong("at"), o.optString("exp", ""))
         }.sortedByDescending { it.addedAt }
     }.getOrDefault(emptyList())
 
@@ -36,7 +38,7 @@ class DocStore(ctx: Context) {
 
     private fun save(docs: List<VaultDoc>) {
         val a = JSONArray()
-        docs.forEach { a.put(JSONObject().put("id", it.id).put("label", it.label).put("name", it.name).put("mime", it.mime).put("at", it.addedAt)) }
+        docs.forEach { a.put(JSONObject().put("id", it.id).put("label", it.label).put("name", it.name).put("mime", it.mime).put("at", it.addedAt).put("exp", it.expires)) }
         index.writeText(a.toString())
     }
 
@@ -65,6 +67,11 @@ class DocStore(ctx: Context) {
             save(list() + doc)
             doc
         }
+    }
+
+    /** Sets (or clears, with "") the expiry date of a document. */
+    fun setExpiry(id: String, isoDate: String) {
+        save(list().map { if (it.id == id) it.copy(expires = isoDate) else it })
     }
 
     fun delete(id: String) {

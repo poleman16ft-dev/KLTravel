@@ -11,12 +11,15 @@ import org.json.JSONObject
 object Backup {
     const val FORMAT = 1
     private val KEYS = setOf(
-        "mapsKey", "loungePrograms", "loungeNotes", "flightProvider", "flightKey", "flightCap",
+        "mapsKey", "loungePrograms", "loungeNotes", "statusAlliance", "flightProvider", "flightKey", "flightCap",
         "alertsEnabled", "leaveBuffer", "airportBuffer", "alertLead", "defaultMode", "useMyLocation",
-        "trips_v1", "activeTrip", "myVehicle", "liveTraffic",
-        "gu_routes_cap", "gu_places_cap", "gu_maps_cap",
+        "trips_v1", "activeTrip", "sharedTrips", "shareName", "sharedCheckMin", "myVehicle", "liveTraffic", "fxDefaultTo",
+        "cardFields", "cardShowCost", "gu_routes_cap", "gu_places_cap", "gu_maps_cap",
     )
-    private val PREFIXES = listOf("mode_")
+    /** "planner_" keys come from the former KL Planner's own storage (see planner/data/Store.kt exportBackup),
+     *  not from Travel's prefs. Email account passwords are deliberately never exported. */
+    const val PLANNER_PREFIX = "planner_"
+    private val PREFIXES = listOf("mode_", "sharedFrom_", PLANNER_PREFIX, Checklist.PREFIX, Split.PREFIX)
 
     fun wanted(key: String) = key in KEYS || PREFIXES.any { key.startsWith(it) }
 
@@ -38,7 +41,7 @@ object Backup {
         val ex = JSONArray()
         expenses.forEach {
             ex.put(JSONObject().put("date", it.date).put("category", it.category).put("amount", it.amount)
-                .put("note", it.note).put("tripId", it.tripId).put("currency", it.currency).put("originalAmount", it.originalAmount))
+                .put("note", it.note).put("tripId", it.tripId).put("currency", it.currency).put("originalAmount", it.originalAmount).put("paidBy", it.paidBy))
         }
         return JSONObject().put("app", "KLTravel").put("format", FORMAT).put("appVersion", appVersion)
             .put("prefs", p).put("expenses", ex).toString(2)
@@ -68,7 +71,8 @@ object Backup {
             val o = arr.getJSONObject(i)
             ex += ExpenseEntity(date = o.getString("date"), category = o.optString("category"), amount = o.getDouble("amount"),
                 note = o.optString("note"), tripId = o.optLong("tripId", 1L),
-                currency = o.optString("currency", "USD").ifBlank { "USD" }, originalAmount = o.optDouble("originalAmount", 0.0))
+                currency = o.optString("currency", "USD").ifBlank { "USD" }, originalAmount = o.optDouble("originalAmount", 0.0),
+                paidBy = o.optString("paidBy", ""))
         }
         return Parsed(prefs, ex)
     }

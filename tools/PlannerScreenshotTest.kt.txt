@@ -1,0 +1,88 @@
+package com.kl.travel.planner
+
+import android.graphics.Bitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performClick
+import androidx.lifecycle.ViewModelProvider
+import com.kl.travel.planner.core.EmailParsers
+import com.kl.travel.planner.data.Trip
+import com.kl.travel.planner.ui.AppViewModel
+import com.kl.travel.planner.ui.InboxItem
+import androidx.activity.ComponentActivity
+import com.kl.travel.ui.KLTheme
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Writes a PNG of each tab so the layout can be eyeballed. Skipped unless -Dshots=DIR is given. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], application = android.app.Application::class, qualifiers = "w411dp-h891dp-xxhdpi")
+class ScreenshotTest {
+    companion object {
+        /** Skips the whole class -- before its rule launches an activity -- unless a shots directory is given
+         *  (the doc comment always said "skipped unless -Dshots=DIR", but it used to run regardless). Running
+         *  it in the normal suite also switched Robolectric into native-graphics mode for whatever ran after
+         *  it in the same JVM, which left the Planner UI tests unable to go idle. */
+        @JvmStatic @org.junit.BeforeClass fun onlyWhenCapturing() {
+            org.junit.Assume.assumeTrue(
+                "pass -Dshots=DIR or set KL_SHOTS to capture screenshots",
+                (System.getProperty("shots") ?: System.getenv("KL_SHOTS")) != null
+            )
+        }
+    }
+
+    @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
+
+    private fun shot(name: String) {
+        val dir = System.getProperty("shots") ?: System.getenv("KL_SHOTS") ?: return
+        val view = rule.activity.window.decorView
+        val bmp = Bitmap.createBitmap(maxOf(view.width, 1), maxOf(view.height, 1), Bitmap.Config.ARGB_8888)
+        view.draw(android.graphics.Canvas(bmp))
+        File(dir).mkdirs()
+        File(dir, "$name.png").outputStream().use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    @Test fun tabs() {
+        lateinit var vm: AppViewModel
+        vm = ViewModelProvider(rule.activity)[AppViewModel::class.java]
+        rule.setContent { KLTheme { PlannerTestRoot(vm) } }
+        rule.waitForIdle()
+        vm.seedTrip(Trip("Alfredo's Wedding", "S1_aaaaaaaaaaaaaaaaaaaaaaaa", "https://docs.google.com/spreadsheets/d/S1_aaaaaaaaaaaaaaaaaaaaaaaa/edit"), makeActive = true)
+        rule.waitForIdle()
+        vm.updateEvent(vm.event.copy(type = "Tour", title = "Old town walking tour", startTime = "10:00 AM"))
+        rule.waitForIdle()
+        shot("1_add_activity")
+        vm.chooseKind(com.kl.travel.planner.ui.FormKind.TRAVEL)
+        vm.updateEvent(vm.event.copy(type = "Flight", flightNo = "WN1934", title = "Southwest WN1934 - CMH > DAL", startTime = "4:25 PM"))
+        rule.waitForIdle()
+        shot("2_add_flight")
+        rule.onNodeWithText("Lodging").performScrollTo().performClick(); rule.waitForIdle()
+        shot("3_add_lodging")
+        val drafts = listOf("ihg_hotel_indigo.txt", "opentable_copper_creek.txt", "cebu_ojhwvm.txt", "generic_southwest.txt").flatMap { EmailParsers.parse(Fixtures.load(it)).drafts }
+        vm.inbox = drafts.mapIndexed { i, d ->
+            val p = when (d) { is com.kl.travel.planner.core.Draft.Event -> d.row.problems(); is com.kl.travel.planner.core.Draft.Lodging -> d.row.problems() }
+            InboxItem(i, d, selected = i != 2, already = i == 2, problems = p)
+        }
+        vm.scanLog = listOf("Gmail: 9 travel-looking emails, 4 rows found, 3 skipped (cancellations/marketing)")
+        rule.onNodeWithTag("navInbox").performClick(); rule.waitForIdle()
+        shot("4_inbox")
+        rule.onNodeWithTag("navTrips").performClick(); rule.waitForIdle()
+        shot("5_trips")
+        rule.onNodeWithTag("navSettings").performClick(); rule.waitForIdle()
+        shot("6_settings")
+    }
+}

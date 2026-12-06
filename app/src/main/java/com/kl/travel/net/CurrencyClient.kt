@@ -27,8 +27,25 @@ object CurrencyClient {
             ?: error("Can't reach the rate service and nothing is saved for $from to $to yet.")
     }
 
-    private suspend fun frankfurter(from: String, to: String): FxRate {
-        val text = Http.get("https://api.frankfurter.dev/v2/rates?base=$from&quotes=$to")
+    /**
+     * 5.11.0: the rate on [date] (yyyy-MM-dd), for a cost that was already paid. A past day's rate never changes,
+     * so it's saved for good. Falls back to today's rate (marked stale) if that day can't be looked up.
+     */
+    suspend fun rateOn(prefs: Prefs, fromIn: String, toIn: String, date: String): Result<FxRate> = runCatching {
+        val from = fromIn.uppercase(); val to = toIn.uppercase()
+        require(valid(from) && valid(to)) { "Use 3-letter currency codes like USD or PHP." }
+        if (from == to) return@runCatching FxRate(from, to, 1.0, date, System.currentTimeMillis())
+        val day = runCatching { java.time.LocalDate.parse(date) }.getOrNull()
+        if (day == null || !day.isBefore(java.time.LocalDate.now())) return@runCatching rate(prefs, from, to).getOrThrow()
+        val key = "fxOn_${from}_${to}_$date"
+        prefs.getStr(key)?.toDoubleOrNull()?.let { return@runCatching FxRate(from, to, it, date, 0L) }
+        val got = runCatching { frankfurter(from, to, date) }
+        got.getOrNull()?.let { prefs.putStr(key, it.rate.toString()); return@runCatching it.copy(date = date) }
+        rate(prefs, from, to).getOrThrow().copy(stale = true)
+    }
+
+    private suspend fun frankfurter(from: String, to: String, date: String? = null): FxRate {
+        val text = Http.get("https://api.frankfurter.dev/v2/rates?base=$from&quotes=$to" + (date?.let { "&date=$it" } ?: ""))
         val now = System.currentTimeMillis()
         if (text.trimStart().startsWith("[")) {
             val a = JSONArray(text)
