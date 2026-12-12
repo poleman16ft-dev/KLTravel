@@ -5,6 +5,12 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import com.kl.travel.R
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -112,6 +118,10 @@ fun SetupWizard(vm: TravelViewModel, initialStep: Int = 0, planner: com.kl.trave
             Text(STEP_TITLES[step], style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
             when (step) {
                 0 -> {
+                    // 5.16.0: the KL Travel logo (same as the iPhone app's setup screen).
+                    Image(painterResource(R.drawable.kl_logo), "KL Travel logo",
+                        Modifier.fillMaxWidth().heightIn(max = 140.dp).clip(RoundedCornerShape(16.dp)).testTag(SETUP_LOGO_TAG),
+                        contentScale = ContentScale.Fit)
                     planner?.let { MasterConfigCard(it, p, inSetup = true) }
                     Text("A few quick steps to connect your Google keys, then your trip sheet. It takes about 3 minutes.")
                     Text("Nothing here is required. You can skip any step, or skip the whole guide, and change everything later in Travel settings.", style = MaterialTheme.typography.bodySmall)
@@ -213,6 +223,7 @@ fun SetupWizard(vm: TravelViewModel, initialStep: Int = 0, planner: com.kl.trave
 }
 
 internal const val SETUP_INTRO_TAG = "setupIntro"
+internal const val SETUP_LOGO_TAG = "setupLogo"
 
 /** What you can't do without each part of the setup -- shown in the first-run pop-up (3.8.0). */
 internal val SETUP_LIMITS = listOf(

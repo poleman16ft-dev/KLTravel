@@ -2,6 +2,12 @@
 
 Every change gets a new number. App: major.minor.patch (new feature = minor, fix = patch). Template: major.minor (new or renamed columns/tabs = major, small additions = minor). Files are named with the version, e.g. KLTravel_v1.9.0.apk and KLTravel_Template_v2.4.xlsx.
 
+## App 5.16.0 - 2026-12-11
+**New app icon and logo: King Louie's "Travel" logo with the crown (Android and iPhone).**
+- The launcher icon is now the full wide logo: glossy blue "Travel" with the jeweled gold crown on the T, on light grey. On Android it sits inside the adaptive-icon safe zone, so round, squircle and square shapes show the whole logo; the iPhone app icon is the same picture. A 512 x 512 Play Store icon and the full-size logo come with this build (not uploaded to Play).
+- The same logo now sits at the top of the setup welcome step in both apps (Android didn't show a logo there before).
+- Tests: LauncherIconTest checks the new 432 x 432 foreground keeps the crown and letters inside every icon shape and that the in-app logo is the wide one; SetupIntroTest checks the welcome step shows the logo. iPhone: AppTests checks the logo and the version.
+
 ## App 5.15.0 - 2026-12-05
 **New app icon: TRAVEL with the crown.**
 - The launcher icon is now glossy blue "TRAVEL" letters with the gold crown (from King Louie's GOALS logo) hanging off the top-left corner of the T, on white. It stays inside Android's safe zone, so round, squircle and square icon shapes all show the whole word. A 512 x 512 Play Store icon and a full-size logo come with this build (not uploaded to Play).

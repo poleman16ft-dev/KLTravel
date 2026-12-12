@@ -15,6 +15,7 @@ import com.kl.travel.ui.GUIDE_PAGES
 import com.kl.travel.ui.KLTheme
 import com.kl.travel.ui.LocalSplashShowing
 import com.kl.travel.ui.SETUP_INTRO_TAG
+import com.kl.travel.ui.SETUP_LOGO_TAG
 import com.kl.travel.ui.SetupGuide
 import com.kl.travel.ui.SetupWizard
 import com.kl.travel.ui.TravelViewModel
@@ -42,6 +43,14 @@ class SetupIntroTest {
         vm = ViewModelProvider(rule.activity)[TravelViewModel::class.java]
         // A queued write from an earlier test can land after clear() (Robolectric), so reset the flag for real.
         vm.prefs.setupIntroSeen = false
+    }
+
+    /** 5.16.0: the new KL Travel logo sits at the top of the welcome step, like the iPhone app. */
+    @Test fun welcomeStepShowsTheLogo() {
+        vm.prefs.setupIntroSeen = true
+        vm.showSetup = true
+        rule.setContent { KLTheme { SetupWizard(vm) } }
+        rule.onNodeWithTag(SETUP_LOGO_TAG).assertIsDisplayed()
     }
 
     @Test fun popUpExplainsSetupIsOptionalAndOpensTheGuide() {

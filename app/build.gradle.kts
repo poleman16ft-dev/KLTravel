@@ -61,7 +61,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // One number to bump per change; also update CHANGELOG.md (a unit test checks they match).
-        val appVersion = "5.15.0"
+        val appVersion = "5.16.0"
         versionCode = appVersion.split(".").let { it[0].toInt() * 10000 + it[1].toInt() * 100 + it[2].toInt() }
         versionName = appVersion
         // Phones only (skips x86 emulators). The receipt-reading model is big per CPU type.
