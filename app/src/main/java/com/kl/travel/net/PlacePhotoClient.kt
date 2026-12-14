@@ -61,6 +61,11 @@ object PlacePhotoClient {
             cached(ctx, name, address)?.let { return@runCatching it }
             val key = MapsKey.effective(ctx) ?: error("Add your Google Maps key in Travel settings to see photos.")
 
+            if (Geoapify.isKey(key)) {
+                val src = WikiPhoto.parse(Geoapify.get(WikiPhoto.url(name)), name) ?: return@runCatching null
+                return@runCatching save(ctx, name, address, src, "Wikipedia")
+            }
+
             val query = listOf(name, address).filter { it.isNotBlank() }.distinct().joinToString(", ")
             // Ask for several candidates, not just the top one: Google's #1 text-search match for a well-known
             // place is sometimes a sparse/duplicate listing with no photos, while a runner-up has them. Same
@@ -71,18 +76,25 @@ object PlacePhotoClient {
             val media = "https://places.googleapis.com/v1/${found.photoName}/media?maxWidthPx=900&skipHttpRedirect=true"
             val uri = parsePhotoUri(get(ctx, media, key)) ?: return@runCatching null
 
-            val conn = (URL(uri).openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000 }
-            val bytes = try {
-                if (conn.responseCode !in 200..299) error("Photo download failed (HTTP ${conn.responseCode}).")
-                conn.inputStream.use { it.readBytes() }
-            } finally { conn.disconnect() }
-
-            val base = cacheName(name, address)
-            val img = File(dir(ctx), "$base.jpg")
-            img.writeBytes(bytes)
-            found.credit?.let { File(dir(ctx), "$base.credit").writeText(it) }
-            PlacePhoto(img, found.credit)
+            save(ctx, name, address, uri, found.credit)
         }
+    }
+
+    private fun save(ctx: Context, name: String, address: String, uri: String, credit: String?): PlacePhoto {
+        val conn = (URL(uri).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000; readTimeout = 30000
+            setRequestProperty("User-Agent", "KLTravel (Android)")   // Wikimedia refuses blank agents
+        }
+        val bytes = try {
+            if (conn.responseCode !in 200..299) error("Photo download failed (HTTP ${conn.responseCode}).")
+            conn.inputStream.use { it.readBytes() }
+        } finally { conn.disconnect() }
+
+        val base = cacheName(name, address)
+        val img = File(dir(ctx), "$base.jpg")
+        img.writeBytes(bytes)
+        credit?.let { File(dir(ctx), "$base.credit").writeText(it) }
+        return PlacePhoto(img, credit)
     }
 
     private fun open(ctx: Context, url: String, key: String, method: String, mask: String?): HttpURLConnection {

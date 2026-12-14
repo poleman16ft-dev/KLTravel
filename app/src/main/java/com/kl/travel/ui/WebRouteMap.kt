@@ -20,8 +20,10 @@ import java.util.Locale
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun WebRouteMap(key: String, path: List<LatLng>, start: LatLng?, end: LatLng?) {
-    val html = routeHtml(key, path, start, end)
-    if (!rememberMapLoadAllowed(html)) { MapLimitNote(); return }
+    val geo = com.kl.travel.net.Geoapify.isKey(key)
+    val html = if (geo) com.kl.travel.net.Geoapify.mapHtml(key.trim(), path, listOfNotNull(start?.let { "Start" to it }, end?.let { "Destination" to it }))
+        else routeHtml(key, path, start, end)
+    if (!geo && !rememberMapLoadAllowed(html)) { MapLimitNote(); return }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(280.dp).clip(RoundedCornerShape(12.dp)),
         factory = { c -> WebView(c).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true } },

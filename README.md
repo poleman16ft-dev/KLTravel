@@ -1,4 +1,4 @@
-# KL Travel v5.16.0
+# KL Travel v5.17.0
 
 Android app (Kotlin + Jetpack Compose). Reads your Google Sheet, shows a day-by-day timeline,
 routes to each event (drive / rideshare / transit / walk) on Google Maps, keeps hotel details,
@@ -8,7 +8,15 @@ email, create trips from the template (the former KL Planner app, built in since
 ## Setup (do these in order)
 
 1. **Open the project.** Android Studio > Open > this folder. Let Gradle sync.
-2. **Google Maps key.**
+2. **Maps key, free option (no card): Geoapify.**
+   1. Sign up at https://myprojects.geoapify.com/ (email or Google sign-in; confirm the email if asked).
+   2. Create a new project named KL Travel.
+   3. Copy its API key (32 letters and numbers) and leave restrictions empty.
+   4. In the app: Settings > Maps key > paste. Free plan: 3,000 lookups a day.
+   With this key, place search, routes, maps and lounge search use Geoapify, and photos come from Wikipedia
+   (well-known places only). No live traffic or timed transit; the Navigate buttons still open Google Maps.
+
+   **Or a Google Maps key.**
    1. console.cloud.google.com > create a project and enable billing.
    2. APIs & Services > Library > enable **Maps SDK for Android** and **Routes API**.
    3. Credentials > Create credentials > API key.

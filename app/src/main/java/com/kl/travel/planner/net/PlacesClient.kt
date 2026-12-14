@@ -23,6 +23,11 @@ data class Place(val name: String, val address: String, val phone: String, val t
 class PlacesClient(private val transport: Transport, private val apiKey: String) {
     fun search(query: String, max: Int = 5): List<Place> {
         if (apiKey.isBlank()) throw NetworkException("Add your Google Maps key in Travel settings (More > Settings) first. It also does place lookups here.")
+        if (com.kl.travel.net.Geoapify.isKey(apiKey)) {
+            val res = transport.send("GET", com.kl.travel.net.Geoapify.searchUrl(apiKey.trim(), query, max), emptyMap(), null)
+            if (res.code !in 200..299) throw NetworkException("Places lookup failed: HTTP ${res.code}")
+            return com.kl.travel.net.Geoapify.parseSearch(res.body).map { Place(it.name, it.address, "", listOf(it.category)) }
+        }
         val body = JSONObject().put("textQuery", query).put("maxResultCount", max).toString()
         val res = transport.send(
             "POST", "https://places.googleapis.com/v1/places:searchText",

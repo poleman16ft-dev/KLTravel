@@ -294,8 +294,8 @@ private fun TravelCard(vm: TravelViewModel, item: TripItem) {
 
             when {
                 // Only once there is a route: a map with no line on it is a wasted (billed) load.
-                userKey != null && MapsKey.isWellFormed(userKey) && rs.route != null ->
-                    WebRouteMap(userKey, rs.route?.path.orEmpty(), rs.route?.start, rs.route?.end)
+                (userKey != null || com.kl.travel.net.Geoapify.isKey(MapsKey.buildKey())) && MapsKey.isWellFormed(MapsKey.effective(ctx).orEmpty()) && rs.route != null ->
+                    WebRouteMap(MapsKey.effective(ctx).orEmpty(), rs.route?.path.orEmpty(), rs.route?.start, rs.route?.end)
                 userKey == null && MapsKey.buildKey() != null -> RouteMap(rs.route)
             }
         }

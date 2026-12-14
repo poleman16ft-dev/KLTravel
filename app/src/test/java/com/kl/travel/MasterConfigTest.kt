@@ -242,9 +242,9 @@ class MasterConfigTest {
         rule.onNodeWithTag(MASTER_STATUS_TAG).performScrollTo().assertTextContains("Filled in: Google Maps key", substring = true)
         rule.onNodeWithText("Set up manually instead").performClick(); idle()
         rule.onNodeWithText("Your Google Maps key is already set. Nothing to do here.", substring = true).assertExists()
-        rule.onNodeWithText("Maps API key (starts with AIza)").assertDoesNotExist()
+        rule.onNodeWithText("Maps key (Geoapify or Google)").assertDoesNotExist()
         rule.onNodeWithText("Change it").performClick(); idle()
-        rule.onNodeWithText("Maps API key (starts with AIza)").assertExists()
+        rule.onNodeWithText("Maps key (Geoapify or Google)").assertExists()
     }
 
     @Test fun settingsCheckButtonUsesTheSheetsValues() {

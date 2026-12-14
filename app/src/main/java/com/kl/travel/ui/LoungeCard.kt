@@ -54,6 +54,9 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
             if (codes.size > 1) FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 codes.forEach { c -> FilterChip(selected = code == c, onClick = { code = c }, label = { Text(c) }) }
             }
+            OutlinedButton(onClick = {
+                ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("airport lounge $code"))))
+            }) { Text("Search lounges in Google Maps") }
             if (key == null) {
                 Text("Add your Google Maps key in Travel settings to find lounges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 return@Column
@@ -124,8 +127,11 @@ internal fun walkingUrl(l: Lounge): String =
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 private fun LoungeMap(key: String, lat: Double, lng: Double, lounges: List<Lounge>) {
-    val html = loungeHtml(key, lat, lng, lounges)
-    if (!rememberMapLoadAllowed(html)) { MapLimitNote(); return }
+    val geo = com.kl.travel.net.Geoapify.isKey(key)
+    val html = if (geo) com.kl.travel.net.Geoapify.mapHtml(key.trim(), emptyList(),
+        lounges.mapIndexed { i, l -> "${i + 1}. ${l.name}" to com.google.android.gms.maps.model.LatLng(l.lat, l.lng) })
+        else loungeHtml(key, lat, lng, lounges)
+    if (!geo && !rememberMapLoadAllowed(html)) { MapLimitNote(); return }
     AndroidView(
         modifier = Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(12.dp)),
         factory = { c -> WebView(c).apply { settings.javaScriptEnabled = true; settings.domStorageEnabled = true } },

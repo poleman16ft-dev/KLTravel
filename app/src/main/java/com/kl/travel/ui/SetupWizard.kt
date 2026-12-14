@@ -143,12 +143,14 @@ fun SetupWizard(vm: TravelViewModel, initialStep: Int = 0, planner: com.kl.trave
                 1 -> if (MapsKey.isWellFormed(p.mapsKey) && mapsKey == p.mapsKey && !changeMaps) {
                     AlreadySet("Your Google Maps key is already set. Nothing to do here.") { changeMaps = true }
                 } else {
-                    Text("A Google Maps key powers routes, maps, lodging photos and airport lounges. Google's free monthly allowance covers a trip app, " +
+                    Text("A maps key powers routes, maps, photos and airport lounges. The free way is Geoapify (no card):")
+                    GEOAPIFY_KEY_STEPS.forEachIndexed { i, s -> KeyStepCard(i + 1, s) }
+                    Text("Or use a Google Maps key instead. Google's free monthly allowance covers a trip app, " +
                         "but Google asks for a card to turn it on. Follow the steps, then paste the key.")
                     MAPS_KEY_STEPS.dropLast(1).forEachIndexed { i, s -> KeyStepCard(i + 1, s) }
                     CardWhy()
                     KeyInputField(
-                        "Maps API key (starts with AIza)", mapsKey, { mapsKey = it; mapsMsg = null }, looksLikeAKey = MapsKey::isWellFormed,
+                        "Maps key (Geoapify or Google)", mapsKey, { mapsKey = it; mapsMsg = null }, looksLikeAKey = MapsKey::isWellFormed,
                         onValidKey = { k -> p.mapsKey = k; MapsKey.keyChanged(); mapsMsg = null },
                     )
                     mapsMsg?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }

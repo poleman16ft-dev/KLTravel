@@ -76,8 +76,10 @@ fun GroupScreen(vm: TravelViewModel, pad: PaddingValues, onPlannerSettings: () -
         val spots = members.filter { it.hasSpot }
         val key = vm.prefs.mapsKey
         if (spots.isNotEmpty() && key.isNotBlank()) {
-            val html = groupMapHtml(key, spots, g.myEmail)
-            if (rememberMapLoadAllowed(html)) Card(Modifier.fillMaxWidth().height(260.dp)) { GroupWebMap(html) } else MapLimitNote()
+            val geo = com.kl.travel.net.Geoapify.isKey(key)
+            val html = if (geo) com.kl.travel.net.Geoapify.mapHtml(key.trim(), emptyList(), spots.map { it.name to com.google.android.gms.maps.model.LatLng(it.lat!!, it.lng!!) })
+                else groupMapHtml(key, spots, g.myEmail)
+            if (geo || rememberMapLoadAllowed(html)) Card(Modifier.fillMaxWidth().height(260.dp)) { GroupWebMap(html) } else MapLimitNote()
         }
 
         Text("Everyone in this group", style = MaterialTheme.typography.titleMedium)

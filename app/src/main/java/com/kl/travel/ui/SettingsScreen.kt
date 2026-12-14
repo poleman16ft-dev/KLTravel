@@ -137,14 +137,14 @@ private fun SettingsBody(vm: TravelViewModel, pad: PaddingValues, planner: com.k
                     style = MaterialTheme.typography.bodySmall)
             }
 
-            Section("Google Maps key") {
+            Section("Maps key") {
                 // Starts expanded only when no key is saved yet, so a returning visit with a key already set
                 // opens collapsed -- not just within one session, since this is keyed off the saved value itself.
                 var mapsKeyEditing by rememberSaveable { mutableStateOf(p.mapsKey.isBlank()) }
                 if (mapsKeyEditing) {
                     KeyInputField(
-                        "Maps API key (starts with AIza)", mapsKeyText, { mapsKeyText = it; mapsKeyMsg = null },
-                        supportingText = { Text("Your own key from Google Cloud. Enable Routes API, Maps JavaScript API and Places API (New) on it.") },
+                        "Maps key (Geoapify or Google)", mapsKeyText, { mapsKeyText = it; mapsKeyMsg = null },
+                        supportingText = { Text("A free Geoapify key, or your own Google key (starts with AIza).") },
                         looksLikeAKey = MapsKey::isWellFormed,
                         onValidKey = { k -> p.mapsKey = k; MapsKey.keyChanged(); mapsKeyMsg = "Saved automatically. Photos and routes pick it up right away."; mapsKeyEditing = false },
                     )
@@ -161,8 +161,10 @@ private fun SettingsBody(vm: TravelViewModel, pad: PaddingValues, planner: com.k
                 } else {
                     SavedKeyRow("Maps key added.", onReAdd = { mapsKeyEditing = true })
                 }
+                Text("Free option (no card): Geoapify", fontWeight = FontWeight.Bold)
+                GEOAPIFY_KEY_STEPS.forEachIndexed { i, step -> KeyStepCard(i + 1, step) }
                 var howTo by rememberSaveable { mutableStateOf(false) }
-                TextButton(onClick = { howTo = !howTo }) { Text(if (howTo) "Hide: how to get a key" else "How to get a key") }
+                TextButton(onClick = { howTo = !howTo }) { Text(if (howTo) "Hide: how to get a key" else "How to get a Google key instead") }
                 if (howTo) {
                     MAPS_KEY_STEPS.forEachIndexed { i, step -> KeyStepCard(i + 1, step) }
                     CardWhy()
@@ -393,6 +395,7 @@ private val LINK_MAPS_JS = "Maps JavaScript API" to "$GC/apis/library/maps-backe
 private val LINK_PLACES = "Places API (New)" to "$GC/apis/library/places.googleapis.com"
 private val LINK_KEYS = "Open my keys" to "$GC/apis/credentials"
 private val LINK_CONSOLE = "Open Google Cloud" to GC
+private val LINK_GEOAPIFY = "Open Geoapify" to com.kl.travel.net.Geoapify.SIGNUP_URL
 
 /**
  * 5.5.2 (King Louie: "If anywhere in the instructions ask for a credit card even though it will be free in the end go
@@ -432,6 +435,16 @@ internal const val GOOGLE_WELCOME_ANSWERS =
     "• Platform(s): Android and Web. Tap OK.\n" +
     "• Framework(s): Compose (KL Travel is built with it). Tap OK.\n" +
     "Then tap Submit."
+
+/** 5.17.0: the free, no-card way. */
+internal val GEOAPIFY_KEY_STEPS = listOf(
+    KeyStep("Sign up for Geoapify (free)", "Tap Open Geoapify. Create an account with your email (or Sign in with Google). No card is asked for. " +
+        "If it sends a confirmation email, tap the link in it, then sign in.", listOf(LINK_GEOAPIFY)),
+    KeyStep("Create a project", "Tap Create a new project, name it KL Travel, and tap OK.", listOf(LINK_GEOAPIFY)),
+    KeyStep("Copy the API key", "Open the KL Travel project, find API Keys, and copy the key (32 letters and numbers). " +
+        "Leave the key's restrictions empty.", listOf(LINK_GEOAPIFY)),
+    KeyStep("Paste your Geoapify key", "Paste it into the Maps key box below. It saves by itself. The free plan allows 3,000 lookups a day."),
+)
 
 internal val MAPS_KEY_STEPS = listOf(
     KeyStep("Sign in to Google Cloud", "Tap Open Google Cloud. It opens in your web browser (not the Google Cloud app, which can't do these steps; a computer is easiest). " +

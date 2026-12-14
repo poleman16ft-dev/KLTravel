@@ -90,6 +90,9 @@ object RoutesClient {
             val cacheKey = RouteCache.key(origin, dest, mode, live)
             RouteCache.get(cacheKey)?.let { return@runCatching it }
             val key = MapsKey.effective(ctx) ?: error("No Google Maps key yet. Add one in Travel settings.")
+            if (Geoapify.isKey(key)) {
+                return@runCatching Geoapify.route(key.trim(), origin, dest, mode, live).also { RouteCache.put(cacheKey, it) }
+            }
             com.kl.travel.data.GoogleUsage.require(prefs, com.kl.travel.data.GoogleApi.ROUTES)
 
             val body = JSONObject().apply {
