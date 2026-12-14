@@ -57,6 +57,10 @@ fun LoungeCard(item: com.kl.travel.data.TripItem, codes: List<String>, addressHi
             OutlinedButton(onClick = {
                 ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/maps/search/?api=1&query=" + Uri.encode("airport lounge $code"))))
             }) { Text("Search lounges in Google Maps") }
+            if (com.kl.travel.net.Geoapify.isKey(key)) {
+                Text("The free Geoapify key has no lounge list. Use the button above; it opens Google Maps.", style = MaterialTheme.typography.bodySmall)
+                return@Column
+            }
             if (key == null) {
                 Text("Add your Google Maps key in Travel settings to find lounges.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
                 return@Column

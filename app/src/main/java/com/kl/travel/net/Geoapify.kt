@@ -23,11 +23,10 @@ object Geoapify {
     fun searchUrl(key: String, text: String, limit: Int) =
         "https://api.geoapify.com/v1/geocode/search?text=${enc(text)}&limit=$limit&format=json&apiKey=$key"
 
-    fun routeUrl(key: String, from: LatLng, to: LatLng, mode: TravelMode, liveTraffic: Boolean): String {
+    fun routeUrl(key: String, from: LatLng, to: LatLng, mode: TravelMode): String {
         val m = when (mode.api) { "WALK" -> "walk"; "TRANSIT" -> "approximated_transit"; else -> "drive" }
-        val traffic = if (m == "drive" && liveTraffic) "&traffic=approximated" else ""
         val w = String.format(Locale.US, "%.6f,%.6f|%.6f,%.6f", from.latitude, from.longitude, to.latitude, to.longitude)
-        return "https://api.geoapify.com/v1/routing?waypoints=${enc(w)}&mode=$m$traffic&apiKey=$key"
+        return "https://api.geoapify.com/v1/routing?waypoints=${enc(w)}&mode=$m&apiKey=$key"
     }
 
     data class Hit(val name: String, val address: String, val lat: Double, val lng: Double, val id: String, val category: String)
@@ -75,13 +74,23 @@ object Geoapify {
 
     fun search(key: String, text: String, limit: Int = 5) = parseSearch(get(searchUrl(key, text, limit)))
 
-    fun route(key: String, origin: Place, dest: Place, mode: TravelMode, liveTraffic: Boolean): RouteResult {
+    private val AIRPORT = Regex("airport|机场|機場|空港", RegexOption.IGNORE_CASE)
+
+    /** A bare "XXX airport" can match a town or a street, so airports are looked up as places and picked by name. */
+    fun pickAirport(hits: List<Hit>): Hit? = hits.firstOrNull { AIRPORT.containsMatchIn(it.name) || AIRPORT.containsMatchIn(it.address) } ?: hits.firstOrNull()
+
+    fun locate(key: String, text: String): Hit? =
+        Airports.inText(text)?.let { Hit(it.name, listOf(it.city, it.country).filter { s -> s.isNotBlank() }.joinToString(", "), it.lat, it.lng, "iata:${it.code}", "airport") }
+        ?: (if (AIRPORT.containsMatchIn(text)) pickAirport(parseSearch(get(searchUrl(key, text, 8) + "&type=amenity"))) ?: search(key, text, 1).firstOrNull()
+            else search(key, text, 1).firstOrNull())
+
+    fun route(key: String, origin: Place, dest: Place, mode: TravelMode): RouteResult {
         fun point(p: Place) = when (p) {
             is Place.Coord -> LatLng(p.lat, p.lng)
-            is Place.Address -> search(key, p.text, 1).firstOrNull()?.let { LatLng(it.lat, it.lng) }
+            is Place.Address -> locate(key, p.text)?.let { LatLng(it.lat, it.lng) }
                 ?: error("Couldn't find \"${p.text}\" on the map.")
         }
-        return parseRoute(get(routeUrl(key, point(origin), point(dest), mode, liveTraffic)))
+        return parseRoute(get(routeUrl(key, point(origin), point(dest), mode)))
     }
 
     /** Map page (Leaflet) with the route line and/or pins. Points are [lat, lng]. */

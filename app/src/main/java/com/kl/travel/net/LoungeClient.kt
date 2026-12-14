@@ -82,13 +82,7 @@ object LoungeClient {
         runCatching {
             val key = MapsKey.effective(ctx) ?: error("Add your Google Maps key in Travel settings to see lounges.")
             val airportName = addressHint.substringBefore(",").trim().takeIf { it.contains("airport", true) } ?: "$code airport"
-            if (Geoapify.isKey(key)) {
-                val at = Geoapify.search(key.trim(), "$airportName $code", 1).firstOrNull() ?: error("Couldn't locate airport $code.")
-                val found = filterLounges(Geoapify.search(key.trim(), "lounge $code airport", 20).map {
-                    Lounge(it.id, it.name, it.address, it.lat, it.lng, null)
-                }, at.lat, at.lng)
-                return@runCatching AirportLounges(code, at.lat, at.lng, found, System.currentTimeMillis()).also { prefs.putStr("lounges_$code", it.toJson()) }
-            }
+            if (Geoapify.isKey(key)) error("Geoapify has no lounge list. Use Search lounges in Google Maps.")
             val airport = parsePlaces(post(ctx, key, "places.location,places.displayName",
                 JSONObject().put("textQuery", "$airportName ($code)").put("maxResultCount", 1).toString())).firstOrNull()
                 ?: error("Couldn't locate airport $code.")

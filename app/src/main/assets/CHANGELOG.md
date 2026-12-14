@@ -2,6 +2,15 @@
 
 Every change gets a new number. App: major.minor.patch (new feature = minor, fix = patch). Template: major.minor (new or renamed columns/tabs = major, small additions = minor). Files are named with the version, e.g. KLTravel_v1.9.0.apk and KLTravel_Template_v2.4.xlsx.
 
+## App 5.17.1 - 2026-12-13
+**Fixes found by testing a real Geoapify key, and the free Geoapify option on iPhone too.**
+- Drive times with a Geoapify key no longer use its "approximated" traffic, which made a 2 hour drive show 3 h 23 m. They are now free-flow times with no traffic.
+- Airport names and codes are looked up as airports, so a route to "DFW airport" or "TPE airport" no longer lands in Missouri or Tajikistan.
+- Airport codes now come from a built-in table of the 4,009 airports with scheduled flights (OurAirports, public domain), so "DFW", "LAS airport" or "Taoyuan Airport (TPE)" go to the exact airport. Live testing showed Geoapify sent "LAS airport" to Las Trancas Airport, California, and a bare "TPE" to Tajikistan.
+- Geoapify has no lounge list, so the lounge card now says so and points to the Google Maps button.
+- iPhone: catches up with 5.17.0 and these fixes. A free Geoapify key in Settings > Maps key does travel times, place search (Planner) and Wikipedia photos; lounges open in Google Maps; sign-up steps are in Setup and Settings.
+- Tests: GeoapifyTest, AirportsTest (Android); GeoapifyTests (iPhone).
+
 ## App 5.17.0 - 2026-12-13
 **Free maps option: Geoapify, no card needed (Android).**
 - Paste a free Geoapify key into the Maps key box and place search, routes, maps and lounge search use Geoapify instead of Google. A Google key (starts with AIza) still works as before.

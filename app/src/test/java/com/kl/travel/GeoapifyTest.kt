@@ -18,9 +18,16 @@ class GeoapifyTest {
 
     @Test fun routeUrlPicksTheMode() {
         val a = LatLng(33.9, -98.5); val b = LatLng(32.9, -97.0)
-        assertTrue(Geoapify.routeUrl(key, a, b, TravelMode.DRIVE, true).contains("mode=drive&traffic=approximated"))
-        assertFalse(Geoapify.routeUrl(key, a, b, TravelMode.DRIVE, false).contains("traffic"))
-        assertTrue(Geoapify.routeUrl(key, a, b, TravelMode.TRANSIT, true).contains("mode=approximated_transit"))
+        // Geoapify's "approximated" traffic made a 2 hour drive read 3 h 23 m, so it is never asked for.
+        assertTrue(Geoapify.routeUrl(key, a, b, TravelMode.DRIVE).contains("mode=drive&apiKey="))
+        assertTrue(Geoapify.routeUrl(key, a, b, TravelMode.TRANSIT).contains("mode=approximated_transit"))
+    }
+
+    @Test fun picksTheAirportNotTheFirstMatch() {
+        fun hit(n: String, a: String) = Geoapify.Hit(n, a, 0.0, 0.0, "", "")
+        val hits = listOf(hit("TPE", "Tursunzoda Street 25, Dushanbe"), hit("Taiwan Taoyuan International Airport", "Taoyuan"))
+        assertEquals("Taiwan Taoyuan International Airport", Geoapify.pickAirport(hits)?.name)
+        assertNull(Geoapify.pickAirport(emptyList()))
     }
 
     @Test fun readsSearchAndRoute() {
