@@ -61,7 +61,7 @@ android {
         minSdk = 26
         targetSdk = 36
         // One number to bump per change; also update CHANGELOG.md (a unit test checks they match).
-        val appVersion = "5.17.2"
+        val appVersion = "5.17.3"
         versionCode = appVersion.split(".").let { it[0].toInt() * 10000 + it[1].toInt() * 100 + it[2].toInt() }
         versionName = appVersion
         // Phones only (skips x86 emulators). The receipt-reading model is big per CPU type.
@@ -232,4 +232,9 @@ dependencies {
     testImplementation("org.jetbrains.kotlinx:kotlinx-coroutines-test:1.8.1")
     debugImplementation("androidx.compose.ui:ui-test-manifest")
     testImplementation("org.json:json:20240303")   // real org.json for JVM tests (the Android stub is empty)
+}
+
+// Google Play forbids self-updating apps, so the Play bundle drops the install permissions.
+if (gradle.startParameter.taskNames.any { it.substringAfterLast(':').startsWith("bundle", ignoreCase = true) }) {
+    android.sourceSets.getByName("release").manifest.srcFile("play-manifest.xml")
 }

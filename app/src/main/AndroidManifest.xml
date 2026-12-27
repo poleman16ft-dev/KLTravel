@@ -17,6 +17,8 @@
         <package android:name="me.lyft.android" />
     </queries>
 
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
     <application
         android:name=".KLApp"
         android:allowBackup="false"

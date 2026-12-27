@@ -345,6 +345,7 @@ private fun SettingsBody(vm: TravelViewModel, pad: PaddingValues, planner: com.k
             }
 
             Section("About") {
+                com.kl.travel.UpdateCheckRow()
                 OutlinedButton(onClick = { vm.startSetup() }) { Text("Run the setup guide again") }
                 OutlinedButton(onClick = { vm.showGuide = true }) { Text("How to set up (step by step, with screenshots)") }
                 Button(onClick = { ctx.setUpWithClaude(CLAUDE_SETUP_PROMPT) }) { Text("Set up with Claude") }

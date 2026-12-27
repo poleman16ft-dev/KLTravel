@@ -59,6 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.onAppResumed()
+        com.kl.travel.UpdateCheck.run(this)
         // 5.0.0: at 5% battery your spot goes to your group (only while the app is open).
         battery = object : android.content.BroadcastReceiver() {
             override fun onReceive(c: android.content.Context, it: Intent) {

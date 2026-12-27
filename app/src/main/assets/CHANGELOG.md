@@ -2,6 +2,11 @@
 
 Every change gets a new number. App: major.minor.patch (new feature = minor, fix = patch). Template: major.minor (new or renamed columns/tabs = major, small additions = minor). Files are named with the version, e.g. KLTravel_v1.9.0.apk and KLTravel_Template_v2.4.xlsx.
 
+## App 5.17.3 - 2026-12-27
+- Each time the app opens it looks on GitHub for a newer version. Not for Google Play installs.
+- New setting: download and install automatically (the default), just check and tell me, or off.
+- New matching KL crown logo.
+
 ## App 5.17.2 - 2026-12-27
 - New look for the crown logo and app icon: the letters, blue color, glow and crown now match across all the KL apps. Same logo on the setup welcome step.
 
