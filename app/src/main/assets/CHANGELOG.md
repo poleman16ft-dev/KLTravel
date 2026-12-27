@@ -2,6 +2,9 @@
 
 Every change gets a new number. App: major.minor.patch (new feature = minor, fix = patch). Template: major.minor (new or renamed columns/tabs = major, small additions = minor). Files are named with the version, e.g. KLTravel_v1.9.0.apk and KLTravel_Template_v2.4.xlsx.
 
+## App 5.17.2 - 2026-12-27
+- New look for the crown logo and app icon: the letters, blue color, glow and crown now match across all the KL apps. Same logo on the setup welcome step.
+
 ## App 5.17.1 - 2026-12-13
 **Fixes found by testing a real Geoapify key, and the free Geoapify option on iPhone too.**
 - Drive times with a Geoapify key no longer use its "approximated" traffic, which made a 2 hour drive show 3 h 23 m. They are now free-flow times with no traffic.

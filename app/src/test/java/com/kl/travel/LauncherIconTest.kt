@@ -27,7 +27,8 @@ class LauncherIconTest {
             if (r > 120 && g > 80 && b < g - 30) gold++
         }
         assertTrue("there is artwork", maxX > minX)
-        assertTrue("blue Travel letters", blue > 2000); assertTrue("gold crown", gold > 300)
+        assertTrue("blue Travel letters", blue > 2000)
+        assertTrue("gold crown", gold > 120)   // 5.17.2: the crown is smaller, one size on every KL app icon (was 300)
         // Launchers show the middle 72dp of 108dp, cut to a circle at worst: every corner of the artwork must be in it.
         val c = 216.0; val r = 432 * 72.0 / 108 / 2
         for ((x, y) in listOf(minX to minY, maxX to minY, minX to maxY, maxX to maxY))
