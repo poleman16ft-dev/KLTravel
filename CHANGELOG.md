@@ -2,6 +2,14 @@
 
 Every change gets a new number. App: major.minor.patch (new feature = minor, fix = patch). Template: major.minor (new or renamed columns/tabs = major, small additions = minor). Files are named with the version, e.g. KLTravel_v1.9.0.apk and KLTravel_Template_v2.4.xlsx.
 
+## App 5.18.0 - 2026-12-27
+**Transportation shows how long each trip takes.**
+- Every flight, train, bus, boat and drive shows its time ("Flight time 15h 45m", "Trip time 2h 30m") on its card and its detail screen.
+- Flight times count both airports' time zones, so DFW 11:40 PM to Taipei 5:25 AM shows 15h 45m in the air, not 5h 45m. Time zones for all 4,009 airports are now in the built-in airport table (mwgg/Airports, MIT licence).
+- Connecting flights get a card in Transportation and on each flight's detail screen. It lists each flight's time, each layover, and the total trip time (for example DFW → TPE → MNL: 15h 45m + 3h 5m layover + 2h 10m = 21h). A hotel stay in between starts a new trip.
+- If an arrival time is missing, that leg shows "?" and the card says what to add (End Time, or "arrives 5:25 AM" in Notes).
+- Tests: TripTimesTest, JourneyCardTest.
+
 ## App 5.17.3 - 2026-12-27
 - Each time the app opens it looks on GitHub for a newer version. Not for Google Play installs.
 - New setting: download and install automatically (the default), just check and tell me, or off.

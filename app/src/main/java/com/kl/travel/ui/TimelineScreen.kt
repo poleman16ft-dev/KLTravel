@@ -43,19 +43,24 @@ internal sealed interface Row {
     data class Header(val date: LocalDate) : Row
     data class Entry(val item: TripItem) : Row
     data class Connection(val layover: Layover) : Row
+    /** 5.18.0: each leg's time, each layover and the total, above the first flight of a connecting trip. */
+    data class Journey(val journey: com.kl.travel.data.TripTimes.Journey) : Row
 }
 
 /**
  * [collapsed] days still get their Header row (so the day is visible and can be expanded again),
  * but their Entry/Connection rows are left out of the list.
  */
-internal fun buildRows(items: List<TripItem>, layovers: List<Layover> = emptyList(), collapsed: Set<LocalDate> = emptySet()): List<Row> {
+internal fun buildRows(items: List<TripItem>, layovers: List<Layover> = emptyList(), collapsed: Set<LocalDate> = emptySet(),
+                       journeys: List<com.kl.travel.data.TripTimes.Journey> = emptyList()): List<Row> {
     val out = mutableListOf<Row>()
     var last: LocalDate? = null
     val byNextFlight = layovers.associateBy { it.to.id }
+    val byFirstFlight = journeys.associateBy { it.legs.first().item.id }
     for (i in items) {
         if (i.date != last) { out += Row.Header(i.date); last = i.date }
         if (i.date in collapsed) continue
+        byFirstFlight[i.id]?.let { out += Row.Journey(it) }
         byNextFlight[i.id]?.takeIf { l -> items.any { it.id == l.from.id } }?.let { out += Row.Connection(it) }
         out += Row.Entry(i)
     }
@@ -226,6 +231,7 @@ fun TimelineScreen(vm: TravelViewModel, pad: PaddingValues, onOpenSettings: () -
                         }
                     }
                     is Row.Connection -> LayoverRow(row.layover) { vm.open(row.layover.to.id) }
+                    is Row.Journey -> JourneyCard(row.journey) { vm.open(row.journey.legs.first().item.id) }
                     is Row.Entry -> EntryRow(vm, row.item, past = row.item.endKey < now) { vm.open(row.item.id) }
                 }
             }
@@ -253,6 +259,11 @@ private fun NextUpCard(vm: TravelViewModel, item: TripItem, now: LocalDateTime, 
             if (leave != null && leave.isAfter(now.minusMinutes(30))) {
                 Text("Leave by ${leave.format(TIME_FMT)}" + if (dur > 0) " · $dur min trip" else "",
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            }
+            // 5.18.0: how long the ride takes (flights count the time zones of both airports).
+            remember(item) { com.kl.travel.data.TripTimes.leg(item) }?.minutes?.let { m ->
+                Text("${if (item.isFlight) "Flight time" else "Trip time"} ${com.kl.travel.data.Layovers.durationText(m)}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("ride_time_${item.id}"))
             }
             if (item.isFlight) FlightUpdater.cached(vm.prefs, item.id)?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
                 Text("Status: $it", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
@@ -329,6 +340,11 @@ private fun EntryRowFull(vm: TravelViewModel, item: TripItem, past: Boolean, ext
                     color = if (isDetails) androidx.compose.ui.graphics.Color.Unspecified else MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = if (isNote) 3 else 1, overflow = TextOverflow.Ellipsis)
             }
+            // 5.18.0: how long the ride takes (flights count the time zones of both airports).
+            remember(item) { com.kl.travel.data.TripTimes.leg(item) }?.minutes?.let { m ->
+                Text("${if (item.isFlight) "Flight time" else "Trip time"} ${com.kl.travel.data.Layovers.durationText(m)}",
+                    style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("ride_time_${item.id}"))
+            }
             if (item.isFlight) FlightUpdater.cached(vm.prefs, item.id)?.lineSequence()?.firstOrNull()?.takeIf { it.isNotBlank() }?.let {
                 Text(it, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.tertiary)
             }
@@ -342,6 +358,34 @@ private fun EntryRowFull(vm: TravelViewModel, item: TripItem, past: Boolean, ext
     HorizontalDivider(color = MaterialTheme.colorScheme.surfaceVariant)
 }
 
+
+/** 5.18.0: "DFW → TPE → MNL" with each flight's time, each layover and the total trip time. */
+@Composable
+internal fun JourneyCard(j: com.kl.travel.data.TripTimes.Journey, hint: String = "", onClick: (() -> Unit)? = null) {
+    val cs = MaterialTheme.colorScheme
+    val body: @Composable () -> Unit = {
+        Column(Modifier.padding(12.dp).testTag("journey_card"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(j.route.ifBlank { "Connecting flights" }, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = cs.onPrimaryContainer)
+            @Composable fun line(label: String, value: String, bold: Boolean = false) = Row(Modifier.fillMaxWidth()) {
+                Text(label, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer, modifier = Modifier.weight(1f),
+                    fontWeight = if (bold) FontWeight.Bold else null)
+                Text(value, style = MaterialTheme.typography.bodyMedium, color = cs.onPrimaryContainer, fontWeight = if (bold) FontWeight.Bold else FontWeight.Medium)
+            }
+            j.legs.forEachIndexed { k, leg ->
+                line("Flight ${k + 1}: ${listOf(leg.item.flight, leg.label).filter { it.isNotBlank() }.distinct().joinToString(" · ")}", leg.text)
+                j.layovers.getOrNull(k)?.let { l -> line("  Layover in ${l.airport}", l.durationText()) }
+            }
+            HorizontalDivider(color = cs.onPrimaryContainer.copy(alpha = 0.3f))
+            line("Total trip", j.totalText, bold = true)
+            if (j.total == null) Text("Add the missing arrival times (End Time, or \"arrives 5:25 AM\" in Notes) to see the total.",
+                style = MaterialTheme.typography.bodySmall, color = cs.onPrimaryContainer)
+            if (hint.isNotBlank()) Text(hint, style = MaterialTheme.typography.labelSmall, color = cs.onPrimaryContainer)
+        }
+    }
+    val colors = CardDefaults.cardColors(containerColor = cs.primaryContainer)
+    val mod = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+    if (onClick != null) Card(onClick = onClick, modifier = mod, colors = colors) { body() } else Card(modifier = mod, colors = colors) { body() }
+}
 
 /** "Layover in TPE: 2h 15m" between two connecting flights. Tap it to open the next flight (its lounge list starts at this airport). */
 @Composable

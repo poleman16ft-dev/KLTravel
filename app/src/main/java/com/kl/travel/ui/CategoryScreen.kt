@@ -50,7 +50,9 @@ fun CategoryScreen(
         val collapsedDates = remember(list, today, expandedPast) {
             list.map { it.date }.filter { it.isBefore(today) && it.toString() !in expandedPast }.toSet()
         }
-        val rows = remember(list, layovers, collapsedDates) { buildRows(list, layovers, collapsedDates) }
+        // 5.18.0: in Transportation, connecting flights get a card with each leg, each layover and the total.
+        val journeys = remember(list, minuteKey) { if (title == "Transportation") com.kl.travel.data.TripTimes.journeys(list) { vm.flightCache(it) } else emptyList() }
+        val rows = remember(list, layovers, collapsedDates, journeys) { buildRows(list, layovers, collapsedDates, journeys) }
         val listState = rememberLazyListState()
         var scrolled by rememberSaveable(title) { mutableStateOf(false) }
         LaunchedEffect(rows.size) {
@@ -97,6 +99,7 @@ fun CategoryScreen(
                         }
                     }
                     is Row.Connection -> LayoverRow(row.layover) { vm.open(row.layover.to.id) }
+                    is Row.Journey -> JourneyCard(row.journey) { vm.open(row.journey.legs.first().item.id) }
                     is Row.Entry -> EntryRow(vm, row.item, past = row.item.endKey < now, extra = extra(row.item)) { vm.open(row.item.id) }
                 }
             }

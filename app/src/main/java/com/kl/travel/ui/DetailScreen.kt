@@ -73,6 +73,16 @@ fun DetailScreen(vm: TravelViewModel, item: TripItem, onBack: () -> Unit, onEdit
                 Icon(Icons.Filled.Event, null); Spacer(Modifier.width(6.dp)); Text("Add to calendar")
             }
             if (item.kind == ItemKind.HOTEL_IN || item.kind == ItemKind.HOTEL_OUT) HotelBookingButton(item)
+            // 5.18.0: how long this ride takes; for connecting flights, every leg, layover and the total.
+            if (item.isFlight || com.kl.travel.data.Categories.isTransport(item)) {
+                val all by vm.items.collectAsState()
+                val journey = remember(all, item.id) { com.kl.travel.data.TripTimes.journeys(all) { vm.flightCache(it) }.firstOrNull { it.contains(item.id) } }
+                if (journey != null) JourneyCard(journey)
+                else com.kl.travel.data.TripTimes.leg(item)?.minutes?.let { m ->
+                    Text("${if (item.isFlight) "Flight time" else "Trip time"}: ${com.kl.travel.data.Layovers.durationText(m)}",
+                        style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary, modifier = Modifier.testTag("detail_ride_time"))
+                }
+            }
             if (item.isFlight) {
                 val all by vm.items.collectAsState()
                 val connections = remember(all, item.id) { com.kl.travel.data.Layovers.find(all) { vm.flightCache(it) } }
